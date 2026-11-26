@@ -3,6 +3,7 @@
 import random
 
 import config
+from backend.validacao_mapa import validar_mapa
 
 
 def _obstaculo_cobre_ponto(obstaculo, ponto):
@@ -51,24 +52,41 @@ def gerar_mapa(
     inicio=config.POSICAO_INICIAL,
     objetivo=config.POSICAO_OBJETIVO,
     quantidade=config.QUANTIDADE_OBSTACULOS,
+    resolucao=config.RESOLUCAO_GRADE,
+    max_tentativas=config.MAX_TENTATIVAS_MAPA,
 ):
-    """Gera um mapa completo. A mesma seed sempre produz o mesmo mapa."""
+    """Gera um mapa válido. A mesma seed sempre produz o mesmo mapa.
+
+    Se o mapa sorteado não tiver caminho entre início e objetivo, ele é
+    descartado e outro é gerado, até o limite de tentativas.
+    """
+    # O gerador é criado UMA vez, fora do laço. Assim cada nova tentativa
+    # continua a sequência de números, em vez de repetir o mesmo mapa.
     rng = random.Random(seed)
 
-    obstaculos = gerar_obstaculos(
-        rng,
-        quantidade=quantidade,
-        largura_mapa=largura,
-        altura_mapa=altura,
-        inicio=inicio,
-        objetivo=objetivo,
-    )
+    for _ in range(max_tentativas):
+        obstaculos = gerar_obstaculos(
+            rng,
+            quantidade=quantidade,
+            largura_mapa=largura,
+            altura_mapa=altura,
+            inicio=inicio,
+            objetivo=objetivo,
+        )
 
-    return {
-        "largura": largura,
-        "altura": altura,
-        "inicio": inicio,
-        "objetivo": objetivo,
-        "seed": seed,
-        "obstaculos": obstaculos,
-    }
+        mapa = {
+            "largura": largura,
+            "altura": altura,
+            "inicio": inicio,
+            "objetivo": objetivo,
+            "seed": seed,
+            "obstaculos": obstaculos,
+        }
+
+        if validar_mapa(mapa, resolucao):
+            return mapa
+
+    raise RuntimeError(
+        f"Não foi possível gerar um mapa válido em {max_tentativas} "
+        f"tentativas (seed={seed})."
+    )
