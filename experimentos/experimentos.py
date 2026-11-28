@@ -68,3 +68,43 @@ def executar_configuracao(
         )
 
     return registros
+
+
+def executar_experimento_a(mapa, construir_prm, buscas):
+    """Executa as configurações de amostras previstas para o experimento A."""
+    registros = []
+    for n in config.AMOSTRAS_EXPERIMENTOS:
+        for repeticao in range(config.REPETICOES_EXPERIMENTOS):
+            registros.extend(
+                executar_configuracao(
+                    "A",
+                    n,
+                    config.K_VIZINHOS,
+                    repeticao,
+                    mapa,
+                    construir_prm,
+                    buscas,
+                )
+            )
+
+    return registros
+
+
+def executar_experimento_b(mapa, construir_prm, buscas):
+    """Executa as configurações de vizinhos previstas para o experimento B."""
+    registros = []
+    for k in config.K_EXPERIMENTOS:
+        for repeticao in range(config.REPETICOES_EXPERIMENTOS):
+            registros.extend(
+                executar_configuracao(
+                    "B",
+                    config.NUMERO_AMOSTRAS,
+                    k,
+                    repeticao,
+                    mapa,
+                    construir_prm,
+                    buscas,
+                )
+            )
+
+    return registros

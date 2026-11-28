@@ -4,7 +4,11 @@ import unittest
 
 import config
 from backend.grafo import Grafo
-from experimentos.experimentos import executar_configuracao
+from experimentos.experimentos import (
+    executar_configuracao,
+    executar_experimento_a,
+    executar_experimento_b,
+)
 
 
 class TestExecutarConfiguracao(unittest.TestCase):
@@ -155,6 +159,116 @@ class TestExecutarConfiguracao(unittest.TestCase):
         ]
 
         self.assertEqual(primeira_sem_tempos, segunda_sem_tempos)
+
+
+class TestExecutarExperimentos(unittest.TestCase):
+
+    def setUp(self):
+        self.mapa = {
+            "largura": 100,
+            "altura": 100,
+            "inicio": (5, 5),
+            "objetivo": (95, 95),
+            "seed": 101,
+            "obstaculos": [],
+        }
+        self.grafo = Grafo()
+        self.grafo.adicionar_vertice(0, (5, 5))
+        self.grafo.adicionar_vertice(1, (95, 95))
+        self.grafo.adicionar_aresta(0, 1, 127.28)
+        self.chamadas_construcao = []
+        self.buscas = {
+            "BFS": self._criar_busca(),
+            "DFS": self._criar_busca(),
+        }
+
+    def _construir_prm(self, mapa, n, k, seed):
+        self.chamadas_construcao.append((mapa, n, k, seed))
+        return self.grafo
+
+    def _criar_busca(self):
+        def busca(grafo):
+            return {
+                "algoritmo": "teste",
+                "encontrou_caminho": True,
+                "ordem_visita": [0, 1],
+                "vertices_visitados": 2,
+                "caminho": [0, 1],
+                "vertices_no_caminho": 2,
+                "arestas_no_caminho": 1,
+                "distancia_total": 127.28,
+                "tempo_execucao": 0.01,
+            }
+
+        return busca
+
+    def test_experimento_a_gera_todas_as_configuracoes(self):
+        registros = executar_experimento_a(
+            self.mapa,
+            self._construir_prm,
+            self.buscas,
+        )
+
+        quantidade_configuracoes = len(config.AMOSTRAS_EXPERIMENTOS)
+        quantidade_registros = (
+            quantidade_configuracoes
+            * config.REPETICOES_EXPERIMENTOS
+            * len(self.buscas)
+        )
+        self.assertEqual(len(registros), quantidade_registros)
+        self.assertEqual(
+            {registro["n"] for registro in registros},
+            set(config.AMOSTRAS_EXPERIMENTOS),
+        )
+        self.assertEqual(
+            {registro["k"] for registro in registros},
+            {config.K_VIZINHOS},
+        )
+        self.assertEqual(
+            {registro["experimento"] for registro in registros},
+            {"A"},
+        )
+        self.assertEqual(
+            len(self.chamadas_construcao),
+            quantidade_configuracoes * config.REPETICOES_EXPERIMENTOS,
+        )
+        self.assertTrue(
+            all(chamada[0] is self.mapa for chamada in self.chamadas_construcao)
+        )
+
+    def test_experimento_b_gera_todas_as_configuracoes(self):
+        registros = executar_experimento_b(
+            self.mapa,
+            self._construir_prm,
+            self.buscas,
+        )
+
+        quantidade_configuracoes = len(config.K_EXPERIMENTOS)
+        quantidade_registros = (
+            quantidade_configuracoes
+            * config.REPETICOES_EXPERIMENTOS
+            * len(self.buscas)
+        )
+        self.assertEqual(len(registros), quantidade_registros)
+        self.assertEqual(
+            {registro["n"] for registro in registros},
+            {config.NUMERO_AMOSTRAS},
+        )
+        self.assertEqual(
+            {registro["k"] for registro in registros},
+            set(config.K_EXPERIMENTOS),
+        )
+        self.assertEqual(
+            {registro["experimento"] for registro in registros},
+            {"B"},
+        )
+        self.assertEqual(
+            len(self.chamadas_construcao),
+            quantidade_configuracoes * config.REPETICOES_EXPERIMENTOS,
+        )
+        self.assertTrue(
+            all(chamada[0] is self.mapa for chamada in self.chamadas_construcao)
+        )
 
 
 if __name__ == "__main__":
