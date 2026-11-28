@@ -2,8 +2,18 @@
 
 from collections import deque
 
-from backend.colisao import ponto_livre
+from backend.colisao import ponto_livre, segmento_livre
 from config import RESOLUCAO_GRADE
+
+
+def _posicao_da_celula(celula, resolucao):
+    """Converte a célula (i, j) da grade na coordenada real (x, y)."""
+    return (celula[0] * resolucao, celula[1] * resolucao)
+
+
+def _celula_mais_proxima(ponto, resolucao):
+    """Arredonda uma coordenada real para a célula mais próxima da grade."""
+    return (round(ponto[0] / resolucao), round(ponto[1] / resolucao))
 
 
 def criar_grade(mapa, resolucao):
@@ -23,8 +33,12 @@ def criar_grade(mapa, resolucao):
     return grade
 
 
-def existe_caminho_grade(grade, origem, destino):
-    """Busca em largura (BFS) na grade, andando nas 4 direções."""
+def existe_caminho_grade(grade, origem, destino, mapa=None, resolucao=1):
+    """Busca em largura (BFS) na grade, andando nas 4 direções.
+
+    Se o mapa for informado, cada passo entre duas células vizinhas também
+    precisa ter o segmento livre de colisões (ajuste 1 da revisão).
+    """
     colunas = len(grade)
     linhas = len(grade[0])
     for i, j in (origem, destino):
@@ -45,6 +59,12 @@ def existe_caminho_grade(grade, origem, destino):
                 and grade[ni][nj]
                 and (ni, nj) not in visitadas
             ):
+                if mapa is not None and not segmento_livre(
+                    _posicao_da_celula((i, j), resolucao),
+                    _posicao_da_celula((ni, nj), resolucao),
+                    mapa,
+                ):
+                    continue
                 visitadas.add((ni, nj))
                 fila.append((ni, nj))
     return False
@@ -54,7 +74,22 @@ def validar_mapa(mapa, resolucao=RESOLUCAO_GRADE):
     """Retorna True se existe caminho livre entre o início e o objetivo."""
     if resolucao <= 0:
         raise ValueError("A resolução da grade deve ser maior que zero.")
+
+    inicio = mapa["inicio"]
+    objetivo = mapa["objetivo"]
+
+    # Ajuste 2a: as posições reais precisam estar livres.
+    if not ponto_livre(inicio, mapa) or not ponto_livre(objetivo, mapa):
+        return False
+
     grade = criar_grade(mapa, resolucao)
-    origem = (round(mapa["inicio"][0] / resolucao), round(mapa["inicio"][1] / resolucao))
-    destino = (round(mapa["objetivo"][0] / resolucao), round(mapa["objetivo"][1] / resolucao))
-    return existe_caminho_grade(grade, origem, destino)
+    celula_inicio = _celula_mais_proxima(inicio, resolucao)
+    celula_objetivo = _celula_mais_proxima(objetivo, resolucao)
+
+    # Ajuste 2b: da posição real até o ponto da grade não pode ter obstáculo.
+    if not segmento_livre(inicio, _posicao_da_celula(celula_inicio, resolucao), mapa):
+        return False
+    if not segmento_livre(objetivo, _posicao_da_celula(celula_objetivo, resolucao), mapa):
+        return False
+
+    return existe_caminho_grade(grade, celula_inicio, celula_objetivo, mapa, resolucao)

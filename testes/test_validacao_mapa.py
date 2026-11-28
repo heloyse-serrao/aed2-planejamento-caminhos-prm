@@ -103,6 +103,24 @@ class TestValidarMapa(unittest.TestCase):
         with self.assertRaises(ValueError):
             validar_mapa(criar_mapa([]), -1)
 
+    def test_obstaculo_fino_entre_celulas_vizinhas(self):
+        # Parede fina em x = 3..5: nenhum ponto da grade (x = 0, 10, 20)
+        # cai dentro dela, mas o segmento entre as colunas 0 e 1 cruza.
+        parede = {"x": 3, "y": 0, "largura": 2, "altura": 20}
+        self.assertFalse(validar_mapa(criar_mapa([parede]), 10))
+
+    def test_inicio_nao_alcanca_ponto_da_grade(self):
+        # O início (4, 4) arredonda para (0, 0), mas o obstáculo está no meio.
+        bloco = {"x": 2, "y": 0, "largura": 1, "altura": 10}
+        mapa = criar_mapa([bloco], inicio=(4, 4))
+        self.assertFalse(validar_mapa(mapa, 10))
+
+    def test_objetivo_nao_alcanca_ponto_da_grade(self):
+        # O objetivo (16, 16) arredonda para (20, 20), mas o obstáculo está no meio.
+        bloco = {"x": 17, "y": 17, "largura": 1, "altura": 1}
+        mapa = criar_mapa([bloco], objetivo=(16, 16))
+        self.assertFalse(validar_mapa(mapa, 10))
+
 
 class TestGerarMapaComValidacao(unittest.TestCase):
     def test_mapa_gerado_e_valido(self):
