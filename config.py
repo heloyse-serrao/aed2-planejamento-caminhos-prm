@@ -8,7 +8,7 @@ ALTURA_MAPA = 100
 POSICAO_INICIAL = (5, 5)
 POSICAO_OBJETIVO = (95, 95)
 
-# Configurações dos obstáculos
+# Configurações dos obstáculos - cenário original
 QUANTIDADE_OBSTACULOS = 10
 
 LARGURA_MIN_OBSTACULO = 8
@@ -17,8 +17,28 @@ LARGURA_MAX_OBSTACULO = 20
 ALTURA_MIN_OBSTACULO = 8
 ALTURA_MAX_OBSTACULO = 20
 
-# Geração aleatória
-SEED = 101  # Provisória: substituir pela seed do grupo.
+# Configurações dos obstáculos - cenário experimental
+QUANTIDADE_OBSTACULOS_EXPERIMENTAL = 30
+
+LARGURA_MIN_OBSTACULO_EXPERIMENTAL = 5
+LARGURA_MAX_OBSTACULO_EXPERIMENTAL = 15
+
+ALTURA_MIN_OBSTACULO_EXPERIMENTAL = 5
+ALTURA_MAX_OBSTACULO_EXPERIMENTAL = 15
+
+# Configurações da distribuição dos obstáculos
+ESPACAMENTO_MIN_OBSTACULOS = 2
+MAX_TENTATIVAS_OBSTACULO = 100
+
+# Seed principal do grupo
+SEED = 101
+
+# Seeds dos mapas experimentais
+SEEDS_MAPAS_EXPERIMENTOS = (
+    SEED,
+    SEED + 1000,
+    SEED + 2000,
+)
 
 # Configurações do PRM
 NUMERO_AMOSTRAS = 100
