@@ -140,6 +140,48 @@ class TestSegmentoLivre(unittest.TestCase):
         # Passa entre os dois obstáculos.
         self.assertTrue(segmento_livre((50, 30), (80, 30), mapa))
 
+    def test_segmento_atravessa_na_diagonal(self):
+        self.assertFalse(
+            segmento_livre(
+                (20, 30),
+                (60, 70),
+                self.mapa
+            )
+        )
+
+    def test_segmentos_com_coordenadas_decimais(self):
+        self.assertFalse(
+            segmento_livre(
+                (20.5, 45.5),
+                (60.7, 45.5),
+                self.mapa
+            )
+        )
+
+        self.assertTrue(
+            segmento_livre(
+                (20.5, 39.99),
+                (60.7, 39.99),
+                self.mapa
+            )
+        )
+
+    def test_simetria_segmento_livre(self):
+        casos = (
+            ((5, 5), (20, 20)),
+            ((20, 45), (60, 45)),
+            ((37, 30), (37, 60)),
+            ((20, 30), (60, 70)),
+            ((40, 55), (50, 45)),
+            ((20.5, 39.99), (60.7, 39.99)),
+        )
+
+        for a, b in casos:
+            with self.subTest(a=a, b=b):
+                self.assertEqual(
+                    segmento_livre(a, b, self.mapa),
+                    segmento_livre(b, a, self.mapa)
+                )
 
 if __name__ == "__main__":
     unittest.main()
