@@ -2,6 +2,7 @@
 
 import random
 import unittest
+import config
 from unittest.mock import patch
 
 from backend.grafo import Grafo
@@ -344,6 +345,191 @@ class TestConstruirPRM(unittest.TestCase):
         self.assertEqual(grafo.quantidade_arestas(), 1)
         self.assertAlmostEqual(grafo.obter_peso(0, 1), 90.0)
 
+    def test_inicio_ocupado(self):
+        mapa = {
+            **self.mapa,
+            "obstaculos": [
+                {
+                    "x": 0,
+                    "y": 0,
+                    "largura": 10,
+                    "altura": 10
+                }
+            ]
+        }
 
+        with self.assertRaises(ValueError):
+            construir_prm(mapa, 100, 5, 101)
+
+    def test_objetivo_ocupado(self):
+        mapa = {
+            **self.mapa,
+            "obstaculos": [
+                {
+                    "x": 90,
+                    "y": 90,
+                    "largura": 10,
+                    "altura": 10
+                }
+            ]
+        }
+
+        with self.assertRaises(ValueError):
+            construir_prm(mapa, 100, 5, 101)
+
+    def test_inicio_igual_ao_objetivo(self):
+        mapa = {
+            **self.mapa,
+            "objetivo": self.mapa["inicio"]
+        }
+
+        with self.assertRaises(ValueError):
+            construir_prm(mapa, 100, 5, 101)
+
+    def test_prm_cenarios_experimentais(self):
+        for seed in config.SEEDS_MAPAS_EXPERIMENTOS:
+
+            with self.subTest(seed=seed):
+
+                mapa = gerar_mapa(
+                    seed=seed,
+                    quantidade=config.QUANTIDADE_OBSTACULOS_EXPERIMENTAL,
+                    largura_min=config.LARGURA_MIN_OBSTACULO_EXPERIMENTAL,
+                    largura_max=config.LARGURA_MAX_OBSTACULO_EXPERIMENTAL,
+                    altura_min=config.ALTURA_MIN_OBSTACULO_EXPERIMENTAL,
+                    altura_max=config.ALTURA_MAX_OBSTACULO_EXPERIMENTAL
+                )
+
+                grafo = construir_prm(
+                    mapa,
+                    config.NUMERO_AMOSTRAS,
+                    config.K_VIZINHOS,
+                    config.SEED
+                )
+
+                self.assertEqual(
+                    grafo.quantidade_vertices(),
+                    config.NUMERO_AMOSTRAS + 2
+                )
+
+                for ponto in grafo.vertices.values():
+                    self.assertTrue(
+                        ponto_livre(ponto, mapa)
+                    )
+
+                for origem in grafo.vertices:
+
+                    for destino, peso in grafo.obter_vizinhos(origem):
+
+                        if origem < destino:
+
+                            self.assertTrue(
+                                segmento_livre(
+                                    grafo.vertices[origem],
+                                    grafo.vertices[destino],
+                                    mapa
+                                )
+                            )
+
+                            self.assertAlmostEqual(
+                                peso,
+                                distancia_euclidiana(
+                                    grafo.vertices[origem],
+                                    grafo.vertices[destino]
+                                )
+                            )
+
+                            self.assertIn(
+                                (origem, peso),
+                                grafo.obter_vizinhos(destino)
+                            )
+
+    def test_quantidades_experimentais_amostras(self):
+        for n in config.AMOSTRAS_EXPERIMENTOS:
+
+            with self.subTest(n=n):
+
+                grafo = construir_prm(
+                    self.mapa,
+                    n,
+                    config.K_VIZINHOS,
+                    config.SEED
+                )
+
+                self.assertEqual(
+                    grafo.quantidade_vertices(),
+                    n + 2
+                )
+
+                self.assertLessEqual(
+                    grafo.quantidade_arestas(),
+                    (n + 2) * config.K_VIZINHOS
+                )
+
+    def test_valores_experimentais_k(self):
+        arestas_anteriores = set()
+
+        for k in sorted(config.K_EXPERIMENTOS):
+
+            with self.subTest(k=k):
+
+                grafo = construir_prm(
+                    self.mapa,
+                    config.NUMERO_AMOSTRAS,
+                    k,
+                    config.SEED
+                )
+
+                self.assertEqual(
+                    grafo.vertices,
+                    self.grafo.vertices
+                )
+
+                arestas_atuais = {
+                    (origem, destino)
+                    for origem in grafo.vertices
+                    for destino, _ in grafo.obter_vizinhos(origem)
+                    if origem < destino
+                }
+
+                self.assertTrue(
+                    arestas_anteriores.issubset(
+                        arestas_atuais
+                    )
+                )
+
+                arestas_anteriores = arestas_atuais
+
+    def test_independencia_gerador_aleatorio_global(self):
+        estado_original = random.getstate()
+
+        try:
+            random.seed(999)
+            estado_antes = random.getstate()
+
+            grafo = construir_prm(
+                self.mapa,
+                100,
+                5,
+                101
+            )
+
+            self.assertEqual(
+                random.getstate(),
+                estado_antes
+            )
+
+            self.assertEqual(
+                grafo.vertices,
+                self.grafo.vertices
+            )
+
+            self.assertEqual(
+                grafo.adjacencias,
+                self.grafo.adjacencias
+            )
+
+        finally:
+            random.setstate(estado_original)
 if __name__ == "__main__":
     unittest.main()
