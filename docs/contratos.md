@@ -61,6 +61,25 @@ Dicionário contendo:
 
 O campo `obstaculos` deverá conter uma lista de dicionários representando os obstáculos retangulares.
 
+### 3.4. Grafo
+
+Classe `Grafo` contendo:
+
+- `vertices`: dicionário que associa identificadores inteiros às coordenadas.
+- `adjacencias`: dicionário que associa identificadores inteiros às listas de vizinhos.
+
+Cada vizinho será representado por uma tupla `(id_vertice, peso)`.
+
+O grafo deverá ser ponderado e não direcionado.
+
+Identificadores reservados:
+
+- 0: posição inicial.
+- 1: posição objetivo.
+- 2 em diante: amostras aleatórias.
+
+Não serão permitidos laços ou arestas duplicadas.
+
 Os pesos das arestas deverão ser positivos e finitos, correspondendo à distância euclidiana entre os vértices conectados pelo PRM.
 
 Caso uma aresta existente seja adicionada novamente, o peso original deverá ser preservado.
@@ -110,7 +129,7 @@ A função `gerar_mapa()` deverá permitir a parametrização de:
 
 ### Configurações dos ambientes
 
-Serão utilizados dois perfis de ambiente para avaliar a influência das características dos obstáculos no planejamento de caminhos.
+O sistema disponibilizará dois perfis de ambiente para avaliar a influência das características dos obstáculos no planejamento de caminhos.
 
 | Parâmetro | Cenário original | Cenário experimental |
 |---|---|---|
@@ -168,13 +187,43 @@ A seed principal será definida em `config.py`. Para os experimentos complementa
 
 Considerando a configuração atual, essas seeds correspondem a 101, 1101 e 2101.
 
-Cada seed será utilizada nos dois perfis de ambiente, totalizando seis mapas experimentais.
+Na proposta experimental atual, cada seed será utilizada nos dois perfis de ambiente, totalizando seis mapas experimentais. A definição final seguirá a metodologia acordada na seção 8.
 
 ### Testes
 
 - `testes/test_mapa.py`
 - `testes/test_colisao.py`
 - `testes/test_validacao_mapa.py`
+
+## 5. Módulo de grafo e PRM
+
+Responsável: Integrante 2.
+
+### Arquivos
+
+- `backend/grafo.py`
+- `backend/prm.py`
+
+### Interfaces da classe Grafo
+
+| Método | Retorno |
+|---|---|
+| adicionar_vertice(id_vertice, ponto) | None |
+| adicionar_aresta(origem, destino, peso) | None |
+| obter_vizinhos(id_vertice) | list |
+| obter_peso(origem, destino) | float |
+| quantidade_vertices() | int |
+| quantidade_arestas() | int |
+| grau_medio() | float |
+
+### Interfaces do PRM
+
+| Função | Retorno |
+|---|---|
+| distancia_euclidiana(a, b) | float |
+| gerar_amostras(mapa, n, rng) | list |
+| encontrar_vizinhos(grafo, id_vertice, k) | list |
+| construir_prm(mapa, n, k, seed) | Grafo |
 
 ### Requisitos
 
@@ -215,6 +264,11 @@ A seed do PRM deverá ser controlada independentemente da seed utilizada para ge
 A utilização do mesmo mapa, da mesma seed do PRM e dos mesmos parâmetros N e k deverá produzir o mesmo grafo.
 
 A ausência de caminho entre as posições inicial e objetivo deverá ser identificada pelos algoritmos de busca e registrada nos resultados experimentais, sem invalidar automaticamente o mapa.
+
+### Testes
+
+- `testes/test_grafo.py`
+- `testes/test_prm.py`
 
 ## 6. Módulo de algoritmos de busca
 
@@ -287,6 +341,26 @@ Quando não existir caminho:
 
 Quando a origem for igual ao destino, o caminho deverá conter somente o vértice inicial e possuir custo zero.
 
+## 8. Módulo de visualização e experimentos
+
+Responsável: Integrante 4.
+
+### Arquivos
+
+- `visualizacao/visualizacao.py`
+- `experimentos/experimentos.py`
+- `experimentos/tabela_comparativa.py`
+- `experimentos/graficos.py`
+
+### Visualização
+
+- Representar o ambiente e os obstáculos.
+- Representar as posições inicial e objetivo.
+- Representar os vértices e as arestas do PRM.
+- Destacar os caminhos encontrados pela BFS, DFS e Dijkstra.
+- Salvar as imagens produzidas.
+- Representar adequadamente os casos em que nenhum caminho foi encontrado.
+
 ### Experimentos
 
 Os experimentos deverão avaliar a influência da quantidade de amostras, da quantidade de vizinhos candidatos e das características dos ambientes no desempenho do planejamento de caminhos.
@@ -296,7 +370,9 @@ Serão considerados dois perfis de ambiente:
 - Cenário original: 10 obstáculos.
 - Cenário experimental: 30 obstáculos.
 
-Cada perfil deverá ser avaliado utilizando as três seeds de mapa definidas em `config.py`, totalizando seis ambientes.
+Na proposta experimental atual, cada perfil será avaliado utilizando as três seeds de mapa definidas em `config.py`, totalizando seis ambientes.
+
+A quantidade definitiva de ambientes será estabelecida pelo grupo antes da execução dos experimentos finais, podendo ser adotada uma metodologia simplificada com um único ambiente fixo. Os requisitos experimentais abaixo descrevem a proposta atual e deverão ser ajustados caso o grupo opte pela simplificação.
 
 #### Experimento A — Influência da quantidade de amostras
 
@@ -368,7 +444,20 @@ A visualização e os experimentos deverão utilizar as interfaces dos demais m�
 
 As assinaturas específicas e as adaptações necessárias para a integração deverão ser acordadas entre os responsáveis.
 
-### 9. Integração do sistema
+### Diretórios de saída
+
+- `resultados/imagens/`
+- `resultados/tabelas/`
+- `resultados/graficos/`
+
+### Testes
+
+- `testes/test_visualizacao.py`
+- `testes/test_experimentos.py`
+- `testes/test_tabela_comparativa.py`
+- `testes/test_graficos.py`
+
+## 9. Integração do sistema
 
 Responsável principal: Integrante 2, com apoio dos demais integrantes.
 
