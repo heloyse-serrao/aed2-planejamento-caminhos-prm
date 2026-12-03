@@ -32,7 +32,19 @@ Dicionário contendo:
 - `largura`
 - `altura`
 
+As coordenadas `x` e `y` representam o canto inferior esquerdo do obstáculo retangular.
+
 As bordas dos obstáculos serão consideradas ocupadas.
+
+Durante a geração automática dos ambientes, os obstáculos deverão:
+
+- Possuir dimensões positivas.
+- Estar completamente contidos nos limites do mapa.
+- Não ocupar as posições inicial e objetivo.
+- Não apresentar sobreposição.
+- Respeitar o espaçamento mínimo definido em `config.py`.
+
+O espaçamento será verificado por meio da separação horizontal ou vertical entre os obstáculos.
 
 ### 3.3. Mapa
 
@@ -49,24 +61,15 @@ Dicionário contendo:
 
 O campo `obstaculos` deverá conter uma lista de dicionários representando os obstáculos retangulares.
 
-### 3.4. Grafo
+Os pesos das arestas deverão ser positivos e finitos, correspondendo à distância euclidiana entre os vértices conectados pelo PRM.
 
-Classe `Grafo` contendo:
+Caso uma aresta existente seja adicionada novamente, o peso original deverá ser preservado.
 
-- `vertices`: dicionário que associa identificadores inteiros às coordenadas.
-- `adjacencias`: dicionário que associa identificadores inteiros às listas de vizinhos.
+As listas de adjacência deverão manter a simetria das conexões, armazenando o mesmo peso nos dois sentidos.
 
-Cada vizinho será representado por uma tupla `(id_vertice, peso)`.
+Os vértices isolados deverão ser considerados no cálculo das métricas estruturais do grafo.
 
-O grafo deverá ser ponderado e não direcionado.
-
-Identificadores reservados:
-
-- 0: posição inicial.
-- 1: posição objetivo.
-- 2 em diante: amostras aleatórias.
-
-Não serão permitidos laços ou arestas duplicadas.
+Os atributos `vertices` e `adjacencias` poderão ser consultados pelos demais módulos, mas não deverão ser modificados diretamente.
 
 ## 4. Módulo de ambiente
 
@@ -92,6 +95,50 @@ Responsável: Integrante 1.
 
 Os parâmetros adicionais de geração deverão utilizar as configurações compartilhadas como valores padrão.
 
+A função `gerar_mapa()` deverá permitir a parametrização de:
+
+- Seed do mapa (`seed`).
+- Dimensões do ambiente (`largura`, `altura`).
+- Posições inicial e objetivo (`inicio`, `objetivo`).
+- Quantidade de obstáculos (`quantidade`).
+- Resolução da grade auxiliar (`resolucao`).
+- Limite de tentativas de geração do mapa (`max_tentativas`).
+- Largura mínima e máxima dos obstáculos (`largura_min`, `largura_max`).
+- Altura mínima e máxima dos obstáculos (`altura_min`, `altura_max`).
+- Espaçamento mínimo entre obstáculos (`espacamento`).
+- Limite de tentativas de posicionamento por obstáculo (`max_tentativas_obstaculo`).
+
+### Configurações dos ambientes
+
+Serão utilizados dois perfis de ambiente para avaliar a influência das características dos obstáculos no planejamento de caminhos.
+
+| Parâmetro | Cenário original | Cenário experimental |
+|---|---|---|
+| Largura do ambiente | 100 | 100 |
+| Altura do ambiente | 100 | 100 |
+| Posição inicial | (5, 5) | (5, 5) |
+| Posição objetivo | (95, 95) | (95, 95) |
+| Quantidade de obstáculos | 10 | 30 |
+| Largura mínima dos obstáculos | 8 | 5 |
+| Largura máxima dos obstáculos | 20 | 15 |
+| Altura mínima dos obstáculos | 8 | 5 |
+| Altura máxima dos obstáculos | 20 | 15 |
+| Espaçamento mínimo | 2 | 2 |
+| Resolução da grade auxiliar | 1 | 1 |
+| Tentativas por obstáculo | 100 | 100 |
+| Tentativas de geração do mapa | 100 | 100 |
+
+O cenário original será mantido como configuração padrão do sistema. O cenário experimental será utilizado como configuração complementar para avaliar o comportamento dos algoritmos em ambientes com maior quantidade de obstáculos.
+
+### Geração e distribuição dos obstáculos
+
+- Gerar obstáculos retangulares com dimensões aleatórias dentro dos intervalos estabelecidos.
+- Distribuir os obstáculos aleatoriamente pelo ambiente, sem restringir sua geração a regiões fixas.
+- Impedir a sobreposição entre obstáculos.
+- Respeitar o espaçamento mínimo estabelecido.
+- Limitar a quantidade de tentativas de posicionamento.
+- Descartar a configuração quando não for possível posicionar todos os obstáculos dentro do limite de tentativas.
+
 ### Requisitos
 
 - Gerar automaticamente o ambiente e os obstáculos.
@@ -99,10 +146,29 @@ Os parâmetros adicionais de geração deverão utilizar as configurações comp
 - Garantir que as posições inicial e objetivo estejam livres.
 - Garantir a reprodutibilidade da geração.
 - Verificar colisões entre pontos, segmentos e obstáculos.
-- Validar a existência de caminho físico utilizando uma grade auxiliar.
-- Descartar mapas inválidos e gerar novos.
+- Considerar as bordas dos obstáculos como regiões ocupadas.
+- Validar a existência de caminho físico utilizando uma grade auxiliar e busca em largura.
+- Verificar a ausência de colisões nos segmentos entre células vizinhas.
+- Verificar as conexões entre as posições reais inicial e objetivo e seus respectivos pontos na grade auxiliar.
+- Descartar mapas que não atendam aos critérios de geração e validação.
 - Não reinicializar repetidamente a mesma seed durante a regeneração.
 - Informar explicitamente a falha caso o limite de tentativas seja atingido.
+
+### Reprodutibilidade
+
+A geração do ambiente deverá utilizar um gerador pseudoaleatório independente.
+
+A utilização da mesma seed, dos mesmos parâmetros e da mesma implementação deverá produzir o mesmo ambiente.
+
+A seed principal será definida em `config.py`. Para os experimentos complementares, serão utilizadas três seeds de mapa:
+
+- `SEED`
+- `SEED + 1000`
+- `SEED + 2000`
+
+Considerando a configuração atual, essas seeds correspondem a 101, 1101 e 2101.
+
+Cada seed será utilizada nos dois perfis de ambiente, totalizando seis mapas experimentais.
 
 ### Testes
 
@@ -110,55 +176,45 @@ Os parâmetros adicionais de geração deverão utilizar as configurações comp
 - `testes/test_colisao.py`
 - `testes/test_validacao_mapa.py`
 
-## 5. Módulo de grafo e PRM
-
-Responsável: Integrante 2.
-
-### Arquivos
-
-- `backend/grafo.py`
-- `backend/prm.py`
-
-### Interfaces da classe Grafo
-
-| Método | Retorno |
-|---|---|
-| adicionar_vertice(id_vertice, ponto) | None |
-| adicionar_aresta(origem, destino, peso) | None |
-| obter_vizinhos(id_vertice) | list |
-| obter_peso(origem, destino) | float |
-| quantidade_vertices() | int |
-| quantidade_arestas() | int |
-| grau_medio() | float |
-
-### Interfaces do PRM
-
-| Função | Retorno |
-|---|---|
-| distancia_euclidiana(a, b) | float |
-| gerar_amostras(mapa, n, rng) | list |
-| encontrar_vizinhos(grafo, id_vertice, k) | list |
-| construir_prm(mapa, n, k, seed) | Grafo |
-
 ### Requisitos
 
-- Implementar a estrutura de grafo utilizando lista de adjacência própria.
+- Implementar a estrutura de grafo utilizando listas de adjacência próprias.
 - Armazenar arestas nos dois sentidos.
 - Contabilizar cada aresta não direcionada apenas uma vez.
-- Gerar N amostras aleatórias distintas em regiões livres.
-- Adicionar as posições inicial e objetivo ao conjunto de vértices.
+- Gerar N amostras aleatórias distintas em regiões livres do ambiente contínuo.
+- Impedir que as amostras coincidam com as posições inicial e objetivo.
+- Adicionar as posições inicial e objetivo ao conjunto de vértices, totalizando N + 2 vértices.
+- Validar as posições inicial e objetivo antes da construção do grafo.
 - Utilizar um gerador aleatório independente daquele utilizado pelo mapa.
-- Identificar os k vizinhos mais próximos pela distância euclidiana.
+- Limitar a quantidade de tentativas de geração das amostras.
+- Identificar os k vizinhos candidatos mais próximos pela distância euclidiana.
 - Excluir o próprio vértice da seleção de vizinhos.
+- Utilizar os identificadores dos vértices como critério de desempate entre distâncias iguais.
+- Evitar verificações repetidas de um mesmo par de vértices.
 - Adicionar somente conexões livres de colisão.
 - Armazenar os pesos correspondentes às distâncias euclidianas.
 - Calcular as métricas estruturais do grafo.
-- Registrar a ausência de caminho no PRM sem descartar automaticamente o mapa.
+- Permitir a construção de grafos com vértices isolados ou componentes desconectados.
+- Retornar o grafo construído independentemente da existência de caminho entre as posições inicial e objetivo.
+- Não regenerar automaticamente o mapa ou o PRM em razão da ausência de caminho.
 
-### Testes
+### Configurações do PRM
 
-- `testes/test_grafo.py`
-- `testes/test_prm.py`
+| Parâmetro | Valor padrão |
+|---|---|
+| Quantidade de amostras (N) | 100 |
+| Quantidade de vizinhos candidatos (k) | 5 |
+| Seed do PRM | SEED |
+
+O parâmetro k representa a quantidade máxima de vizinhos candidatos selecionados por cada vértice, limitada à quantidade de vértices disponíveis.
+
+O grau final de um vértice poderá ser inferior ou superior a k, considerando as conexões rejeitadas por colisão e as conexões recebidas de outros vértices.
+
+A seed do PRM deverá ser controlada independentemente da seed utilizada para gerar o ambiente.
+
+A utilização do mesmo mapa, da mesma seed do PRM e dos mesmos parâmetros N e k deverá produzir o mesmo grafo.
+
+A ausência de caminho entre as posições inicial e objetivo deverá ser identificada pelos algoritmos de busca e registrada nos resultados experimentais, sem invalidar automaticamente o mapa.
 
 ## 6. Módulo de algoritmos de busca
 
@@ -231,72 +287,125 @@ Quando não existir caminho:
 
 Quando a origem for igual ao destino, o caminho deverá conter somente o vértice inicial e possuir custo zero.
 
-## 8. Módulo de visualização e experimentos
-
-Responsável: Integrante 4.
-
-### Arquivos
-
-- `visualizacao/visualizacao.py`
-- `experimentos/experimentos.py`
-- `experimentos/tabela_comparativa.py`
-- `experimentos/graficos.py`
-
-### Visualização
-
-- Representar o ambiente e os obstáculos.
-- Representar as posições inicial e objetivo.
-- Representar os vértices e as arestas do PRM.
-- Destacar os caminhos encontrados pela BFS, DFS e Dijkstra.
-- Salvar as imagens produzidas.
-- Representar adequadamente os casos em que nenhum caminho foi encontrado.
-
 ### Experimentos
 
-- Executar os experimentos com N = 50, 100, 200 e 500.
-- Executar experimentos adicionais variando k.
-- Manter o mesmo mapa durante as comparações.
-- Executar os três algoritmos sobre o mesmo grafo em cada execução.
-- Registrar os parâmetros utilizados.
-- Registrar o número de vértices, arestas e grau médio.
-- Registrar o tempo de construção do grafo.
-- Coletar as métricas retornadas pelos algoritmos de busca.
-- Registrar os casos sem caminho.
-- Gerar tabelas comparativas.
-- Exportar os resultados em CSV.
-- Gerar gráficos experimentais.
+Os experimentos deverão avaliar a influência da quantidade de amostras, da quantidade de vizinhos candidatos e das características dos ambientes no desempenho do planejamento de caminhos.
+
+Serão considerados dois perfis de ambiente:
+
+- Cenário original: 10 obstáculos.
+- Cenário experimental: 30 obstáculos.
+
+Cada perfil deverá ser avaliado utilizando as três seeds de mapa definidas em `config.py`, totalizando seis ambientes.
+
+#### Experimento A — Influência da quantidade de amostras
+
+- Variar N entre 50, 100, 200 e 500.
+- Manter k = 5.
+- Executar cinco repetições por configuração em cada ambiente.
+- Avaliar a influência da amostragem sobre a estrutura do grafo, a conectividade e o desempenho das buscas.
+
+#### Experimento B — Influência da quantidade de vizinhos
+
+- Manter N = 100.
+- Variar k entre 2, 5, 10 e 20.
+- Executar cinco repetições por configuração em cada ambiente.
+- Avaliar a influência das conexões sobre a estrutura do grafo, a conectividade e o desempenho das buscas.
+
+#### Controle experimental
+
+- Utilizar os mesmos mapas durante as comparações de N e k.
+- Controlar separadamente as seeds do mapa e do PRM.
+- Utilizar cinco seeds consecutivas do PRM, calculadas a partir da seed principal.
+- Utilizar a mesma sequência de seeds do PRM nas configurações comparadas.
+- Construir um único grafo para cada configuração e repetição.
+- Executar BFS, DFS e Dijkstra sobre o mesmo objeto Grafo.
+- Não modificar a estrutura do grafo durante as buscas.
+- Registrar os casos sem caminho, sem substituir ou descartar automaticamente essas execuções.
+- Excluir a geração do mapa e a visualização das medições do tempo de construção do PRM e do tempo das buscas.
+- Realizar as medições em condições de execução comparáveis.
+
+#### Dados registrados
+
+Cada registro experimental deverá permitir identificar:
+
+- Experimento realizado.
+- Perfil do ambiente.
+- Seed do mapa.
+- Seed do PRM.
+- Quantidade de obstáculos.
+- Quantidade de amostras (N).
+- Quantidade de vizinhos candidatos (k).
+- Número da repetição.
+- Algoritmo de busca.
+- Quantidade de vértices.
+- Quantidade de arestas.
+- Grau médio.
+- Tempo de construção do PRM.
+- Existência de caminho.
+- Quantidade de vértices visitados.
+- Quantidade de vértices no caminho.
+- Quantidade de arestas no caminho.
+- Distância total do caminho.
+- Tempo de execução da busca.
+
+#### Tratamento dos resultados
+
+- Exportar os registros experimentais em formato CSV.
+- Gerar tabelas comparativas e gráficos experimentais.
+- Calcular as médias das métricas para cada configuração.
+- Calcular as taxas de sucesso considerando todas as repetições.
+- Considerar somente as execuções bem-sucedidas no cálculo das médias relacionadas ao comprimento e à distância dos caminhos.
+- Preservar a identificação do perfil do ambiente e da seed do mapa.
+- Apresentar comparações individuais por ambiente e comparações agregadas por perfil.
+- Evitar a combinação indevida de resultados pertencentes a diferentes configurações experimentais.
+
+Os resultados deverão permitir analisar as relações entre os parâmetros do PRM, as características dos ambientes, a conectividade do grafo e o desempenho dos algoritmos de busca.
+
+Como os dois perfis apresentam diferenças tanto na quantidade quanto nas dimensões dos obstáculos, a comparação entre eles deverá ser interpretada como uma avaliação de diferentes configurações de ambiente, e não como uma análise isolada da quantidade de obstáculos.
 
 A visualização e os experimentos deverão utilizar as interfaces dos demais módulos, sem alterar suas estruturas internas.
 
-As assinaturas específicas dessas funções serão acordadas entre os responsáveis antes da implementação.
+As assinaturas específicas e as adaptações necessárias para a integração deverão ser acordadas entre os responsáveis.
 
-### Diretórios de saída
-
-- `resultados/imagens/`
-- `resultados/tabelas/`
-- `resultados/graficos/`
-
-### Testes
-
-- `testes/test_visualizacao.py`
-- `testes/test_experimentos.py`
-
-## 9. Integração do sistema
+### 9. Integração do sistema
 
 Responsável principal: Integrante 2, com apoio dos demais integrantes.
 
 Arquivo: `main.py`.
 
-Fluxo de execução:
+### Fluxo de execução
 
-1. Carregar os parâmetros.
-2. Gerar e validar o mapa.
-3. Construir o PRM.
-4. Executar BFS, DFS e Dijkstra sobre o mesmo grafo.
-5. Apresentar os resultados.
-6. Gerar as visualizações.
+1. Carregar e validar os parâmetros.
+2. Selecionar o perfil de ambiente.
+3. Gerar e validar o mapa.
+4. Construir o PRM.
+5. Executar BFS, DFS e Dijkstra sobre o mesmo grafo.
+6. Coletar as métricas estruturais e os resultados das buscas.
+7. Apresentar os resultados.
+8. Gerar e salvar as visualizações.
+9. Executar os experimentos quando solicitado.
+10. Exportar os registros, tabelas e gráficos experimentais.
 
-A integração deverá permitir a alteração dos parâmetros seed, posições inicial e objetivo, N e k.
+### Parâmetros configuráveis
+
+A integração deverá permitir a configuração de:
+
+- Perfil de ambiente.
+- Seed do mapa.
+- Seed do PRM.
+- Posição inicial.
+- Posição objetivo.
+- Quantidade de amostras (N).
+- Quantidade de vizinhos candidatos (k).
+
+Os valores padrão deverão ser centralizados em `config.py`.
+
+O módulo de integração deverá utilizar as interfaces públicas dos demais módulos, sem duplicar suas implementações.
+
+A ausência de caminho deverá ser apresentada como resultado válido da execução, sem provocar o encerramento indevido do sistema.
+
+Os arquivos produzidos deverão ser organizados de modo a permitir a identificação dos ambientes, parâmetros e experimentos utilizados, evitando a sobrescrita indevida de resultados.
 
 ## 10. Testes automatizados
 
@@ -327,6 +436,57 @@ Todos os testes deverão passar antes da integração de uma funcionalidade.
 Todos os integrantes deverão participar da elaboração do relatório, da análise dos resultados e da preparação para a defesa.
 
 Cada integrante deverá compreender sua implementação e conhecer o funcionamento geral do sistema.
+
+### Documentação do repositório
+
+O arquivo `README.md` deverá apresentar:
+
+- Identificação do projeto e dos integrantes.
+- Descrição do problema.
+- Estrutura e organização dos módulos.
+- Dependências e requisitos de execução.
+- Instruções de instalação.
+- Instruções de execução do sistema.
+- Instruções de execução dos testes.
+- Configurações padrão.
+- Seeds utilizadas.
+- Descrição dos perfis de ambiente.
+- Instruções para reprodução dos experimentos.
+
+### Relatório
+
+O relatório deverá apresentar:
+
+- Introdução.
+- Descrição do problema.
+- Representação do ambiente.
+- Estrutura de dados do grafo.
+- Implementação do PRM simplificado.
+- Algoritmos de busca.
+- Metodologia experimental.
+- Resultados obtidos.
+- Tabelas e gráficos comparativos.
+- Discussão dos resultados.
+- Respostas às questões de análise propostas no enunciado.
+- Conclusão.
+- Referências utilizadas.
+
+Deverão ser apresentadas imagens dos ambientes, dos grafos construídos pelo PRM e dos caminhos encontrados pelos algoritmos de busca.
+
+### Defesa
+
+Todos os integrantes deverão compreender:
+
+- As estruturas de dados utilizadas.
+- A representação do grafo ponderado e não direcionado.
+- O cálculo da distância euclidiana.
+- A geração e validação dos ambientes.
+- A construção do PRM.
+- O funcionamento de BFS, DFS e Dijkstra.
+- A complexidade computacional dos principais métodos.
+- A influência dos parâmetros N e k.
+- As limitações do PRM simplificado.
+- A metodologia e os resultados experimentais.
 
 ## 13. Alterações nos contratos
 
