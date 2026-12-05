@@ -243,6 +243,74 @@ class TestGrafo(unittest.TestCase):
         self.assertEqual(
             self.grafo.grau_medio(), 0.0
         )
+
+    def test_aresta_duplicada_preserva_peso_original(self):
+        self.grafo.adicionar_vertice(0, (0, 0))
+        self.grafo.adicionar_vertice(1, (3, 4))
+
+        self.grafo.adicionar_aresta(0, 1, 5.0)
+        self.grafo.adicionar_aresta(0, 1, 10.0)
+        self.grafo.adicionar_aresta(1, 0, 15.0)
+
+        self.assertEqual(
+            self.grafo.obter_peso(0, 1), 5.0
+        )
+
+        self.assertEqual(
+            self.grafo.obter_peso(1, 0), 5.0
+        )
+
+        self.assertEqual(
+            self.grafo.quantidade_arestas(), 1
+        )
+
+    def test_metricas_vertices_sem_arestas(self):
+        self.grafo.adicionar_vertice(0, (0, 0))
+        self.grafo.adicionar_vertice(1, (3, 4))
+        self.grafo.adicionar_vertice(2, (6, 8))
+
+        self.assertEqual(
+            self.grafo.quantidade_vertices(), 3
+        )
+
+        self.assertEqual(
+            self.grafo.quantidade_arestas(), 0
+        )
+
+        self.assertEqual(
+            self.grafo.grau_medio(), 0.0
+        )
+
+    def test_grau_medio_com_vertice_isolado(self):
+        self.grafo.adicionar_vertice(0, (0, 0))
+        self.grafo.adicionar_vertice(1, (3, 4))
+        self.grafo.adicionar_vertice(2, (6, 8))
+
+        self.grafo.adicionar_aresta(0, 1, 5.0)
+
+        self.assertAlmostEqual(
+            self.grafo.grau_medio(), 2 / 3
+        )
+
+    def test_consistencia_grafo_nao_direcionado(self):
+        self.grafo.adicionar_vertice(0, (0, 0))
+        self.grafo.adicionar_vertice(1, (3, 4))
+        self.grafo.adicionar_vertice(2, (6, 8))
+
+        self.grafo.adicionar_aresta(0, 1, 5.0)
+        self.grafo.adicionar_aresta(1, 2, 5.0)
+        self.grafo.adicionar_aresta(0, 2, 10.0)
+
+        for origem in self.grafo.vertices:
+            for destino, peso in self.grafo.obter_vizinhos(origem):
+                with self.subTest(
+                    origem=origem,
+                    destino=destino
+                ):
+                    self.assertIn(
+                        (origem, peso),
+                        self.grafo.obter_vizinhos(destino)
+                    )
         
 if __name__ == "__main__":
     unittest.main()

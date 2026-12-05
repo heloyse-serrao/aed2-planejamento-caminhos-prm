@@ -43,6 +43,25 @@ class TestCriarGrade(unittest.TestCase):
         self.assertEqual(len(grade), 21)
         self.assertEqual(len(grade[0]), 21)
 
+    def test_resolucao_invalida_criar_grade(self):
+        mapa = criar_mapa([])
+
+        for resolucao in (0, -1):
+            with self.subTest(resolucao=resolucao):
+                with self.assertRaises(ValueError):
+                    criar_grade(mapa, resolucao)
+
+    def test_grade_retangular(self):
+        mapa = criar_mapa(
+            [],
+            largura=20,
+            altura=10
+        )
+
+        grade = criar_grade(mapa, 2)
+
+        self.assertEqual(len(grade), 11)
+        self.assertEqual(len(grade[0]), 6)
 
 class TestExisteCaminhoGrade(unittest.TestCase):
     def test_grade_livre(self):
@@ -72,6 +91,16 @@ class TestExisteCaminhoGrade(unittest.TestCase):
         grade = [[True] * 3 for _ in range(3)]
         self.assertFalse(existe_caminho_grade(grade, (0, 0), (5, 5)))
 
+    def test_grade_vazia(self):
+        for grade in ([], [[]]):
+            with self.subTest(grade=grade):
+                self.assertFalse(
+                    existe_caminho_grade(
+                        grade,
+                        (0, 0),
+                        (1, 1)
+                    )
+                )
 
 class TestValidarMapa(unittest.TestCase):
     def test_mapa_sem_obstaculos(self):

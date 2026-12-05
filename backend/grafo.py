@@ -21,7 +21,14 @@ class Grafo:
         self.adjacencias[id_vertice] = []
 
     def adicionar_aresta(self, origem, destino, peso):
-        """Adiciona uma aresta ponderada e não direcionada."""
+        """Adiciona uma aresta ponderada e não direcionada.
+
+        Não permite laços, vértices inexistentes ou pesos
+        que não sejam positivos e finitos.
+
+        Se a aresta já existir, preserva o peso original
+        e não cria uma nova conexão.
+        """
 
         if origem not in self.vertices:
             raise ValueError(
