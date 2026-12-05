@@ -32,12 +32,20 @@ CAMPOS_TABELA_SECAO17 = (
 )
 
 
-def agregar_registros(registros):
-    """Agrupa repetições e calcula médias e taxa de sucesso."""
+def agregar_registros(registros, nivel="ambiente"):
+    """Agrupa resultados por ambiente ou perfil e calcula estatísticas."""
+    if nivel not in ("ambiente", "perfil"):
+        raise ValueError("O nível deve ser 'ambiente' ou 'perfil'.")
+
     grupos = {}
     for registro in registros:
-        chave = (
+        chave_comum = (
             registro["experimento"],
+            registro["perfil"],
+        )
+        if nivel == "ambiente":
+            chave_comum += (registro["seed_mapa"],)
+        chave = chave_comum + (
             registro["n"],
             registro["k"],
             registro["algoritmo"],
@@ -53,12 +61,19 @@ def agregar_registros(registros):
         ]
         linha = {
             "experimento": chave[0],
-            "n": chave[1],
-            "k": chave[2],
-            "algoritmo": chave[3],
+            "perfil": chave[1],
+            "seed_mapa": chave[2] if nivel == "ambiente" else None,
+            "quantidade_obstaculos": grupo[0]["quantidade_obstaculos"],
+            "n": chave[3] if nivel == "ambiente" else chave[2],
+            "k": chave[4] if nivel == "ambiente" else chave[3],
+            "algoritmo": chave[5] if nivel == "ambiente" else chave[4],
             "repeticoes": len(grupo),
             "taxa_sucesso": len(sucessos) / len(grupo),
         }
+        if nivel == "perfil":
+            linha["ambientes"] = len(
+                {registro["seed_mapa"] for registro in grupo}
+            )
 
         for metrica in METRICAS_GERAIS:
             linha[metrica] = mean(
@@ -76,9 +91,14 @@ def agregar_registros(registros):
 
     ordem = {algoritmo: indice for indice, algoritmo in
              enumerate(ORDEM_ALGORITMOS)}
+    ordem_perfis = {"original": 0, "experimental": 1}
     linhas.sort(
         key=lambda linha: (
             linha["experimento"],
+            ordem_perfis.get(linha["perfil"], len(ordem_perfis)),
+            linha["perfil"],
+            linha["seed_mapa"] is None,
+            linha["seed_mapa"] if linha["seed_mapa"] is not None else -1,
             linha["n"],
             linha["k"],
             ordem.get(linha["algoritmo"], len(ordem)),
@@ -88,11 +108,26 @@ def agregar_registros(registros):
     return linhas
 
 
-def tabela_secao17(linhas_agregadas, experimento="A"):
+def tabela_secao17(
+    linhas_agregadas,
+    experimento="A",
+    perfil=None,
+    seed_mapa=None,
+):
     """Cria a tabela larga de comparação dos algoritmos por N."""
+    if perfil is None:
+        raise ValueError("Informe o perfil para gerar a tabela da seção 17.")
+
     grupos_por_n = {}
     for linha in linhas_agregadas:
-        if linha["experimento"] != experimento:
+        if (
+            linha["experimento"] != experimento
+            or linha["perfil"] != perfil
+            or (
+                seed_mapa is not None
+                and linha["seed_mapa"] != seed_mapa
+            )
+        ):
             continue
         grupo = grupos_por_n.setdefault(
             linha["n"],
@@ -165,9 +200,19 @@ def exportar_csv(linhas, caminho):
 
 
 def gerar_tabelas(registros, pasta="resultados/tabelas"):
-    """Gera os CSVs agregados dos experimentos A e B disponíveis."""
+    """Exporta registros brutos e tabelas por ambiente e perfil."""
     pasta = Path(pasta)
     caminhos = []
+
+    if not registros:
+        return caminhos
+
+    caminhos.append(
+        exportar_csv(
+            registros,
+            pasta / "registros_experimentos.csv",
+        )
+    )
 
     for experimento, nome_arquivo in (
         ("A", "experimento_a.csv"),
@@ -181,20 +226,86 @@ def gerar_tabelas(registros, pasta="resultados/tabelas"):
         if not registros_experimento:
             continue
 
-        agregados = agregar_registros(registros_experimento)
-        caminhos.append(
-            exportar_csv(
-                agregados,
-                pasta / nome_arquivo,
-            )
+        perfis = sorted(
+            {registro["perfil"] for registro in registros_experimento},
+            key=lambda perfil: (
+                perfil not in ("original", "experimental"),
+                ("original", "experimental").index(perfil)
+                if perfil in ("original", "experimental")
+                else perfil,
+            ),
+        )
+        agregados_perfil = agregar_registros(
+            registros_experimento,
+            nivel="perfil",
         )
 
-        if experimento == "A":
+        for perfil in perfis:
+            registros_perfil = [
+                registro
+                for registro in registros_experimento
+                if registro["perfil"] == perfil
+            ]
+            agregados_ambiente = agregar_registros(
+                registros_perfil,
+                nivel="ambiente",
+            )
+            seeds_mapa = sorted(
+                {registro["seed_mapa"] for registro in registros_perfil}
+            )
+
+            for seed in seeds_mapa:
+                linhas_ambiente = [
+                    linha
+                    for linha in agregados_ambiente
+                    if linha["seed_mapa"] == seed
+                ]
+                caminhos.append(
+                    exportar_csv(
+                        linhas_ambiente,
+                        pasta
+                        / "ambientes"
+                        / f"experimento_{experimento.lower()}_{perfil}_seed{seed}.csv",
+                    )
+                )
+                if experimento == "A":
+                    caminhos.append(
+                        exportar_csv(
+                            tabela_secao17(
+                                linhas_ambiente,
+                                perfil=perfil,
+                                seed_mapa=seed,
+                            ),
+                            pasta
+                            / "secao17"
+                            / f"secao17_experimento_a_{perfil}_seed{seed}.csv",
+                        )
+                    )
+
+            linhas_perfil = [
+                linha
+                for linha in agregados_perfil
+                if linha["perfil"] == perfil
+            ]
             caminhos.append(
                 exportar_csv(
-                    tabela_secao17(agregados),
-                    pasta / "secao17_experimento_a.csv",
+                    linhas_perfil,
+                    pasta
+                    / "perfis"
+                    / f"experimento_{experimento.lower()}_{perfil}.csv",
                 )
             )
+            if experimento == "A":
+                caminhos.append(
+                    exportar_csv(
+                        tabela_secao17(
+                            linhas_perfil,
+                            perfil=perfil,
+                        ),
+                        pasta
+                        / "secao17"
+                        / f"secao17_experimento_a_{perfil}.csv",
+                    )
+                )
 
     return caminhos
