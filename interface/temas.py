@@ -101,3 +101,14 @@ def clarear(cor_hex, fator):
         for canal in canais
     ]
     return "#{:02X}{:02X}{:02X}".format(*clareados)
+
+
+def escurecer(cor_hex, fator):
+    """Mistura uma cor com preto, com fator entre zero e um."""
+    if not isinstance(fator, (int, float)) or not 0 <= fator <= 1:
+        raise ValueError("O fator deve estar entre 0 e 1.")
+    canais = _rgb(cor_hex)
+    if fator == 0:
+        return cor_hex
+    escurecidos = [round(canal * (1 - fator)) for canal in canais]
+    return "#{:02X}{:02X}{:02X}".format(*escurecidos)

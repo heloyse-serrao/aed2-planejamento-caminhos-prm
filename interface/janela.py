@@ -9,7 +9,7 @@ import traceback
 from interface.buscas_demo import busca_bfs, busca_dfs, busca_dijkstra
 from interface.controlador import executar_simulacao, linhas_resumo
 from interface.entradas import ler_parametros, validar_campos
-from interface.temas import clarear, obter_paleta
+from interface.temas import clarear, escurecer, obter_paleta
 
 
 def obter_buscas():
@@ -42,13 +42,16 @@ def main():
     from visualizacao.visualizacao import (
         CORES_ALGORITMOS,
         desenhar_ambiente,
-        desenhar_caminho,
     )
 
+    fator_clarear_algoritmo = 0.48
+    fator_escurecer_algoritmo = 0.25
     ctk.set_appearance_mode("dark")
     ctk.set_default_color_theme("blue")
+    paleta_atual = {"valor": obter_paleta("escuro")}
 
     root = ctk.CTk()
+    root.configure(fg_color=paleta_atual["valor"]["fundo"])
     root.title("Planejador de caminhos PRM")
     root.geometry("1440x920")
     root.minsize(1120, 760)
@@ -56,33 +59,56 @@ def main():
     root.grid_rowconfigure(0, weight=1)
 
     escuro = tk.BooleanVar(value=True)
-    paleta_atual = {"valor": obter_paleta("escuro")}
     estado_atual = {
-        "mensagem": "Pronto. Defina os parâmetros e clique em Executar.",
+        "mensagem": (
+            "Pronto. Defina os parâmetros e clique em Executar. "
+            "Roda: zoom; arrastar: mover; duplo clique: reiniciar."
+        ),
         "tipo": "info",
     }
+    estado_sem_destaque = dict(estado_atual)
     estado_execucao = {"ocupado": False, "fechando": False}
     fila_resultados = queue.Queue()
     ultima_simulacao = {"valor": None}
     algoritmo_selecionado = {"valor": None}
+    estado_arrasto = {
+        "ativo": False,
+        "movido": False,
+        "x": None,
+        "y": None,
+        "limites_x": None,
+        "limites_y": None,
+    }
+    quadros_por_cor = {"fundo": [], "superficie": []}
+    rotulos_texto = []
+    rotulos_secundarios = []
+    botoes_primarios = []
+    botoes_neutros = []
+    controles_campos = {}
+    caixas_exibicao = []
+    vista_base = {"x": None, "y": None}
 
     layout = ctk.CTkFrame(root, corner_radius=0)
     layout.grid(row=0, column=0, sticky="nsew")
+    quadros_por_cor["fundo"].append(layout)
     layout.grid_columnconfigure(1, weight=1)
     layout.grid_rowconfigure(0, weight=1)
 
     sidebar = ctk.CTkFrame(layout, width=292, corner_radius=10)
     sidebar.grid(row=0, column=0, sticky="nsew", padx=(12, 7), pady=12)
+    quadros_por_cor["superficie"].append(sidebar)
     sidebar.grid_propagate(False)
     sidebar.grid_columnconfigure(0, weight=1)
     sidebar.grid_rowconfigure(1, weight=1)
 
-    ctk.CTkLabel(
+    rotulo_parametros = ctk.CTkLabel(
         sidebar,
         text="Parâmetros",
         anchor="w",
         font=("Segoe UI", 18, "bold"),
-    ).grid(row=0, column=0, sticky="ew", padx=14, pady=(13, 5))
+    )
+    rotulo_parametros.grid(row=0, column=0, sticky="ew", padx=14, pady=(13, 5))
+    rotulos_texto.append(rotulo_parametros)
 
     valores_padrao = {
         "perfil": "original",
@@ -114,12 +140,20 @@ def main():
         bloco = ctk.CTkFrame(formulario, fg_color="transparent")
         bloco.grid(row=indice, column=0, sticky="ew", padx=4, pady=2)
         bloco.grid_columnconfigure(0, weight=1)
-        ctk.CTkLabel(
+        rotulo_campo = ctk.CTkLabel(
             bloco,
             text=rotulo,
             anchor="w",
             font=("Segoe UI", 12, "bold"),
-        ).grid(row=0, column=0, columnspan=2, sticky="ew", pady=(1, 2))
+        )
+        rotulo_campo.grid(
+            row=0,
+            column=0,
+            columnspan=2,
+            sticky="ew",
+            pady=(1, 2),
+        )
+        rotulos_texto.append(rotulo_campo)
 
         if campo == "perfil":
             controle = ctk.CTkComboBox(
@@ -139,7 +173,7 @@ def main():
                 border_color="#AAB4C0",
             )
             controle.grid(row=1, column=0, sticky="ew")
-            ctk.CTkButton(
+            botao_sortear = ctk.CTkButton(
                 bloco,
                 text="Sortear",
                 width=72,
@@ -147,7 +181,9 @@ def main():
                 command=lambda var=variaveis[campo]: var.set(
                     str(random.SystemRandom().randint(0, 999999))
                 ),
-            ).grid(row=1, column=1, padx=(5, 0))
+            )
+            botao_sortear.grid(row=1, column=1, padx=(5, 0))
+            botoes_primarios.append(botao_sortear)
         else:
             controle = ctk.CTkEntry(
                 bloco,
@@ -175,8 +211,10 @@ def main():
         )
         label_ajuda.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(2, 0))
         controles[campo] = controle
+        controles_campos[campo] = controle
         erros_campos[campo] = label_erro
         ajudas_campos[campo] = label_ajuda
+        rotulos_secundarios.append(label_ajuda)
 
     botoes_parametros = ctk.CTkFrame(sidebar, fg_color="transparent")
     botoes_parametros.grid(
@@ -194,6 +232,7 @@ def main():
         font=("Segoe UI", 12, "bold"),
     )
     botao_executar.grid(row=0, column=0, sticky="ew", pady=(0, 6))
+    botoes_primarios.append(botao_executar)
     botao_restaurar = ctk.CTkButton(
         botoes_parametros,
         text="Restaurar padrões",
@@ -202,21 +241,26 @@ def main():
         border_width=1,
     )
     botao_restaurar.grid(row=1, column=0, sticky="ew")
+    botoes_neutros.append(botao_restaurar)
 
     conteudo = ctk.CTkFrame(layout, corner_radius=10)
     conteudo.grid(row=0, column=1, sticky="nsew", padx=(7, 12), pady=12)
+    quadros_por_cor["superficie"].append(conteudo)
     conteudo.grid_columnconfigure(0, weight=1)
     conteudo.grid_rowconfigure(1, weight=3)
     conteudo.grid_rowconfigure(2, weight=2)
 
     faixa_visual = ctk.CTkFrame(conteudo, corner_radius=9)
     faixa_visual.grid(row=0, column=0, sticky="ew", padx=8, pady=(8, 5))
+    quadros_por_cor["fundo"].append(faixa_visual)
     faixa_visual.grid_columnconfigure(6, weight=1)
-    ctk.CTkLabel(
+    rotulo_exibir = ctk.CTkLabel(
         faixa_visual,
         text="Exibir",
         font=("Segoe UI", 12, "bold"),
-    ).grid(row=0, column=0, padx=(10, 4), pady=8)
+    )
+    rotulo_exibir.grid(row=0, column=0, padx=(10, 4), pady=8)
+    rotulos_texto.append(rotulo_exibir)
 
     variaveis_exibicao = {
         algoritmo: tk.BooleanVar(value=True)
@@ -229,6 +273,7 @@ def main():
         }
     )
     caixas_algoritmos = {}
+    caixas_exibicao = []
     for coluna, (algoritmo, cor) in enumerate(
         CORES_ALGORITMOS.items(),
         start=1,
@@ -243,26 +288,33 @@ def main():
         )
         caixa.grid(row=0, column=coluna, padx=4, pady=8)
         caixas_algoritmos[algoritmo] = caixa
+        caixas_exibicao.append(caixa)
 
-    ctk.CTkCheckBox(
+    caixa_arestas = ctk.CTkCheckBox(
         faixa_visual,
         text="Arestas do PRM",
         variable=variaveis_exibicao["arestas"],
         checkbox_width=18,
         checkbox_height=18,
         command=lambda: redesenhar_atual(),
-    ).grid(row=0, column=4, padx=4, pady=8)
-    ctk.CTkCheckBox(
+    )
+    caixa_arestas.grid(row=0, column=4, padx=4, pady=8)
+    caixas_exibicao.append(caixa_arestas)
+    caixa_vertices = ctk.CTkCheckBox(
         faixa_visual,
         text="Vértices do PRM",
         variable=variaveis_exibicao["vertices"],
         checkbox_width=18,
         checkbox_height=18,
         command=lambda: redesenhar_atual(),
-    ).grid(row=0, column=5, padx=4, pady=8)
+    )
+    caixa_vertices.grid(row=0, column=5, padx=4, pady=8)
+    caixas_exibicao.append(caixa_vertices)
 
     def mostrar_ajuda():
+        paleta = paleta_atual["valor"]
         janela_ajuda = ctk.CTkToplevel(root)
+        janela_ajuda.configure(fg_color=paleta["superficie"])
         janela_ajuda.title("Ajuda — Simulador PRM")
         janela_ajuda.geometry("560x400")
         janela_ajuda.transient(root)
@@ -271,6 +323,7 @@ def main():
             janela_ajuda,
             text="Como usar o simulador",
             font=("Segoe UI", 17, "bold"),
+            text_color=paleta["texto"],
         ).pack(anchor="w", padx=18, pady=(18, 8))
         texto = (
             "• N é a quantidade de amostras aleatórias do PRM.\n"
@@ -279,7 +332,10 @@ def main():
             "• Seed do mapa reproduz o ambiente; seed do PRM reproduz a rede.\n"
             "• BFS usa azul, DFS usa laranja e Dijkstra usa rosa.\n"
             "• Ative o modo escuro no interruptor ao lado dos controles de exibição.\n"
-            "• Selecione uma linha para destacar o caminho daquele algoritmo.\n"
+            "• Selecione uma linha para destacar o caminho; clique de novo ou "
+            "em área vazia, ou use Esc, para limpar.\n"
+            "• No mapa: roda aproxima/afasta, arraste para mover e duplo "
+            "clique reinicia a vista.\n"
             "• Enter executa; Ctrl+S exporta PNG; F1 abre esta ajuda."
         )
         ctk.CTkLabel(
@@ -289,11 +345,15 @@ def main():
             anchor="w",
             wraplength=510,
             font=("Segoe UI", 12),
+            text_color=paleta["texto_secundario"],
         ).pack(fill="both", expand=True, padx=18, pady=8)
         ctk.CTkButton(
             janela_ajuda,
             text="Fechar",
             command=janela_ajuda.destroy,
+            fg_color=paleta["destaque"],
+            hover_color=paleta["destaque"],
+            text_color=paleta["fundo"],
         ).pack(anchor="e", padx=18, pady=(4, 16))
 
     def exportar_png():
@@ -319,14 +379,16 @@ def main():
             return
         atualizar_estado(f"PNG exportado: {caminho}", "success")
 
-    ctk.CTkButton(
+    botao_exportar = ctk.CTkButton(
         faixa_visual,
         text="Exportar PNG...",
         command=exportar_png,
         height=30,
         width=118,
-    ).grid(row=0, column=7, padx=4, pady=6)
-    ctk.CTkButton(
+    )
+    botao_exportar.grid(row=0, column=7, padx=4, pady=6)
+    botoes_neutros.append(botao_exportar)
+    botao_ajuda = ctk.CTkButton(
         faixa_visual,
         text="Ajuda",
         command=mostrar_ajuda,
@@ -334,9 +396,11 @@ def main():
         width=72,
         fg_color="transparent",
         border_width=1,
-    ).grid(row=0, column=8, padx=4, pady=6)
+    )
+    botao_ajuda.grid(row=0, column=8, padx=4, pady=6)
+    botoes_neutros.append(botao_ajuda)
 
-    ctk.CTkSwitch(
+    interruptor_modo = ctk.CTkSwitch(
         faixa_visual,
         text="Modo escuro",
         variable=escuro,
@@ -344,10 +408,12 @@ def main():
         offvalue=False,
         command=lambda: aplicar_modo(),
         width=105,
-    ).grid(row=0, column=9, padx=(6, 10), pady=6)
+    )
+    interruptor_modo.grid(row=0, column=9, padx=(6, 10), pady=6)
 
     quadro_mapa = ctk.CTkFrame(conteudo, corner_radius=9)
     quadro_mapa.grid(row=1, column=0, sticky="nsew", padx=8, pady=5)
+    quadros_por_cor["superficie"].append(quadro_mapa)
     quadro_mapa.grid_columnconfigure(0, weight=1)
     quadro_mapa.grid_rowconfigure(0, weight=1)
     figura = Figure(figsize=(10, 6), dpi=100)
@@ -372,14 +438,17 @@ def main():
 
     quadro_tabela = ctk.CTkFrame(conteudo, corner_radius=9)
     quadro_tabela.grid(row=2, column=0, sticky="nsew", padx=8, pady=(5, 8))
+    quadros_por_cor["superficie"].append(quadro_tabela)
     quadro_tabela.grid_columnconfigure(0, weight=1)
     quadro_tabela.grid_rowconfigure(1, weight=1)
-    ctk.CTkLabel(
+    rotulo_tabela = ctk.CTkLabel(
         quadro_tabela,
         text="Resultados das buscas",
         anchor="w",
         font=("Segoe UI", 14, "bold"),
-    ).grid(row=0, column=0, sticky="ew", padx=12, pady=(9, 4))
+    )
+    rotulo_tabela.grid(row=0, column=0, sticky="ew", padx=12, pady=(9, 4))
+    rotulos_texto.append(rotulo_tabela)
 
     estilo = ttk.Style(root)
     estilo.theme_use("clam")
@@ -406,7 +475,7 @@ def main():
         columns=colunas,
         show="headings",
         height=3,
-        selectmode="browse",
+        selectmode="none",
     )
     for coluna, rotulo in zip(colunas, rotulos_colunas):
         tabela.heading(coluna, text=rotulo)
@@ -421,6 +490,7 @@ def main():
 
     status_frame = ctk.CTkFrame(root, corner_radius=0, height=40)
     status_frame.grid(row=1, column=0, sticky="ew")
+    quadros_por_cor["fundo"].append(status_frame)
     status_frame.grid_columnconfigure(1, weight=1)
     icone_estado = ctk.CTkLabel(
         status_frame,
@@ -436,10 +506,13 @@ def main():
         font=("Segoe UI", 12),
     )
     texto_estado.grid(row=0, column=1, sticky="ew", padx=(0, 14), pady=7)
+    rotulos_texto.append(texto_estado)
 
     def cor_algoritmo(algoritmo):
         cor = CORES_ALGORITMOS[algoritmo]
-        return clarear(cor, 0.48) if escuro.get() else cor
+        if escuro.get():
+            return clarear(cor, fator_clarear_algoritmo)
+        return escurecer(cor, fator_escurecer_algoritmo)
 
     def atualizar_estado(mensagem, tipo="info"):
         estado_atual["mensagem"] = mensagem
@@ -464,6 +537,11 @@ def main():
             text=mensagem,
             text_color=paleta_atual["valor"]["texto"],
         )
+
+    def definir_estado_sem_destaque(mensagem, tipo="info"):
+        estado_sem_destaque["mensagem"] = mensagem
+        estado_sem_destaque["tipo"] = tipo
+        atualizar_estado(mensagem, tipo)
 
     def aplicar_estilo_figura():
         paleta = paleta_atual["valor"]
@@ -566,24 +644,24 @@ def main():
                 continue
             if not resultado["encontrou_caminho"]:
                 continue
-            antes = len(ax.lines)
-            desenhar_caminho(
-                grafo,
-                resultado["caminho"],
-                cor_algoritmo(algoritmo),
-                algoritmo,
-                ax,
+            pontos = [
+                grafo.vertices[vertice]
+                for vertice in resultado["caminho"]
+            ]
+            if len(pontos) < 2:
+                continue
+            em_destaque = selecionado == algoritmo
+            atenuado = selecionado is not None and not em_destaque
+            ax.plot(
+                [ponto[0] for ponto in pontos],
+                [ponto[1] for ponto in pontos],
+                color=cor_algoritmo(algoritmo),
+                linewidth=4.5 if em_destaque else 1.4 if atenuado else 2.8,
+                alpha=0.18 if atenuado else 1.0,
+                solid_capstyle="round",
+                label=algoritmo,
+                zorder=4,
             )
-            for linha in ax.lines[antes:]:
-                if selecionado is None:
-                    linha.set_linewidth(2.8)
-                    linha.set_alpha(1.0)
-                elif algoritmo == selecionado:
-                    linha.set_linewidth(4.2)
-                    linha.set_alpha(1.0)
-                else:
-                    linha.set_linewidth(1.4)
-                    linha.set_alpha(0.18)
 
         legenda = ax.get_legend()
         if legenda is not None:
@@ -613,14 +691,22 @@ def main():
                 texto.set_color(paleta["texto"])
 
         ax.set_title("Ambiente, PRM e caminhos")
-        ax.set_xlim(-3, simulacao["mapa"]["largura"] + 3)
-        ax.set_ylim(-3, simulacao["mapa"]["altura"] + 3)
+        limites_base_x = (-3, simulacao["mapa"]["largura"] + 3)
+        limites_base_y = (-3, simulacao["mapa"]["altura"] + 3)
+        ax.set_xlim(limites_base_x)
+        ax.set_ylim(limites_base_y)
         ax.set_aspect("equal", adjustable="box")
         if tinha_simulacao and not reset_zoom:
             ax.set_xlim(limites_x)
             ax.set_ylim(limites_y)
+        else:
+            vista_base["x"] = limites_base_x
+            vista_base["y"] = limites_base_y
         aplicar_estilo_figura()
         figura.tight_layout(rect=(0, 0.08, 1, 1))
+        if reset_zoom:
+            toolbar.update()
+            toolbar.push_current()
         canvas.draw_idle()
 
     def aplicar_estilo_tabela():
@@ -650,25 +736,87 @@ def main():
                 algoritmo,
                 foreground=cor_algoritmo(algoritmo),
             )
+        tabela.tag_configure(
+            "destaque_selecao",
+            background=paleta["destaque"],
+            foreground=paleta["fundo"],
+        )
 
-    def aplicar_modo():
-        modo = "escuro" if escuro.get() else "claro"
-        ctk.set_appearance_mode(modo)
-        paleta_atual["valor"] = obter_paleta(modo)
-        for ajuda in ajudas_campos.values():
-            ajuda.configure(
-                text_color=paleta_atual["valor"]["texto_secundario"]
+    def aplicar_cores_componentes():
+        paleta = paleta_atual["valor"]
+        root.configure(fg_color=paleta["fundo"])
+        for quadro in quadros_por_cor["fundo"]:
+            quadro.configure(fg_color=paleta["fundo"])
+        for quadro in quadros_por_cor["superficie"]:
+            quadro.configure(fg_color=paleta["superficie"])
+        for rotulo in rotulos_texto:
+            rotulo.configure(text_color=paleta["texto"])
+        for rotulo in rotulos_secundarios:
+            rotulo.configure(text_color=paleta["texto_secundario"])
+        for label in erros_campos.values():
+            label.configure(text_color=paleta["erro"])
+        for botao in botoes_primarios:
+            botao.configure(
+                fg_color=paleta["destaque"],
+                hover_color=paleta["destaque"],
+                text_color=paleta["fundo"],
+                border_color=paleta["destaque"],
             )
-        for campo, label in erros_campos.items():
-            label.configure(text_color=paleta_atual["valor"]["erro"])
+        for botao in botoes_neutros:
+            botao.configure(
+                text_color=paleta["texto"],
+                border_color=paleta["borda"],
+                hover_color=paleta["borda"],
+            )
+        for campo, controle in controles_campos.items():
+            opcoes = {
+                "fg_color": paleta["superficie"],
+                "text_color": paleta["texto"],
+                "border_color": paleta["borda"],
+            }
+            if campo == "perfil":
+                opcoes.update(
+                    {
+                        "button_color": paleta["borda"],
+                        "button_hover_color": paleta["destaque"],
+                        "dropdown_fg_color": paleta["superficie"],
+                        "dropdown_text_color": paleta["texto"],
+                        "dropdown_hover_color": paleta["fundo"],
+                    }
+                )
+            controle.configure(**opcoes)
         for algoritmo, caixa in caixas_algoritmos.items():
             cor = cor_algoritmo(algoritmo)
             caixa.configure(
                 text_color=cor,
                 fg_color=cor,
                 hover_color=cor,
+                border_color=cor,
+                checkmark_color=paleta["fundo"],
             )
+        for caixa in caixas_exibicao:
+            if caixa not in caixas_algoritmos.values():
+                caixa.configure(
+                    text_color=paleta["texto"],
+                    fg_color=paleta["destaque"],
+                    hover_color=paleta["destaque"],
+                    border_color=paleta["destaque"],
+                    checkmark_color=paleta["fundo"],
+                )
+        interruptor_modo.configure(
+            text_color=paleta["texto"],
+            progress_color=paleta["destaque"],
+            button_color=paleta["superficie"],
+            button_hover_color=paleta["borda"],
+        )
+
+    def aplicar_modo():
+        modo = "escuro" if escuro.get() else "claro"
+        ctk.set_appearance_mode(modo)
+        paleta_atual["valor"] = obter_paleta(modo)
+        aplicar_cores_componentes()
         aplicar_estilo_tabela()
+        atualizar_validacao()
         atualizar_estado(
             estado_atual["mensagem"],
             estado_atual["tipo"],
@@ -751,7 +899,10 @@ def main():
         if tipo == "erro":
             erro, pilha = dados
             print(pilha)
-            atualizar_estado(f"Erro durante a simulação: {erro}", "error")
+            definir_estado_sem_destaque(
+                f"Erro durante a simulação: {erro}",
+                "error",
+            )
         else:
             simulacao, linhas, duracao_ms = dados
             ultima_simulacao["valor"] = simulacao
@@ -763,13 +914,13 @@ def main():
                 for resultado in simulacao["resultados"].values()
             )
             if not encontrou:
-                atualizar_estado(
+                definir_estado_sem_destaque(
                     "Nenhum caminho encontrado entre S e G. "
                     "Tente aumentar N ou k.",
                     "info",
                 )
             else:
-                atualizar_estado(
+                definir_estado_sem_destaque(
                     f"Concluído em {duracao_ms:.1f} ms: "
                     f'{simulacao["vertices"]} vértices, '
                     f'{simulacao["arestas"]} arestas.',
@@ -791,7 +942,7 @@ def main():
         estado_execucao["ocupado"] = True
         botao_executar.configure(state="disabled")
         root.configure(cursor="watch")
-        atualizar_estado("Executando…", "busy")
+        definir_estado_sem_destaque("Executando…", "busy")
 
         def calcular():
             inicio = time.perf_counter()
@@ -823,9 +974,8 @@ def main():
         if selecao:
             tabela.selection_remove(*selecao)
         if ultima_simulacao["valor"] is not None:
-            toolbar.home()
             desenhar_simulacao(reset_zoom=True)
-            atualizar_estado(
+            definir_estado_sem_destaque(
                 "Padrões restaurados; último resultado mantido.",
                 "info",
             )
@@ -835,12 +985,214 @@ def main():
         if ultima_simulacao["valor"] is not None:
             desenhar_simulacao()
 
-    def ao_selecionar(_evento):
+    def atualizar_tags_selecao(item_selecionado=None):
+        for item in tabela.get_children():
+            algoritmo = tabela.item(item, "values")[0]
+            tags = (
+                (algoritmo, "destaque_selecao")
+                if item == item_selecionado
+                else (algoritmo,)
+            )
+            tabela.item(item, tags=tags)
+
+    def ao_selecionar(_evento=None):
         selecao = tabela.selection()
-        algoritmo_selecionado["valor"] = (
-            tabela.item(selecao[0], "values")[0] if selecao else None
-        )
+        if not selecao:
+            algoritmo_selecionado["valor"] = None
+            atualizar_tags_selecao()
+            mensagem, tipo = (
+                estado_sem_destaque["mensagem"],
+                estado_sem_destaque["tipo"],
+            )
+            atualizar_estado(mensagem, tipo)
+            redesenhar_atual()
+            return
+
+        algoritmo = tabela.item(selecao[0], "values")[0]
+        algoritmo_selecionado["valor"] = algoritmo
+        atualizar_tags_selecao(selecao[0])
+        resultado = ultima_simulacao["valor"]["resultados"][algoritmo]
+        if resultado["encontrou_caminho"]:
+            atualizar_estado(
+                f'Destacando {algoritmo}: '
+                f'{resultado["arestas_no_caminho"]} arestas, '
+                f'distância {resultado["distancia_total"]:.3f}',
+                "success",
+            )
+        else:
+            atualizar_estado(
+                f"Destacando {algoritmo}: nenhum caminho encontrado.",
+                "info",
+            )
         redesenhar_atual()
+
+    def ao_clicar_tabela(evento):
+        regiao = tabela.identify_region(evento.x, evento.y)
+        if regiao == "heading":
+            return
+        linha = tabela.identify_row(evento.y)
+        if linha and linha not in tabela.selection():
+            tabela.selection_set(linha)
+        elif linha:
+            tabela.selection_remove(linha)
+        else:
+            selecao = tabela.selection()
+            if selecao:
+                tabela.selection_remove(*selecao)
+        ao_selecionar()
+        return "break"
+
+    def limpar_destaque(_evento=None):
+        selecao = tabela.selection()
+        if selecao:
+            tabela.selection_remove(*selecao)
+        ao_selecionar()
+        return "break"
+
+    def limitar_eixo(limites, base, largura_mapa):
+        inicio, fim = limites
+        tamanho = fim - inicio
+        tamanho = max(5.0, min(tamanho, largura_mapa * 1.1))
+        centro = (inicio + fim) / 2
+        limite_minimo = base[0] - 5
+        limite_maximo = base[1] + 5
+        centro = max(
+            limite_minimo + tamanho / 2,
+            min(centro, limite_maximo - tamanho / 2),
+        )
+        return centro - tamanho / 2, centro + tamanho / 2
+
+    def ao_roda(evento):
+        if (
+            toolbar.mode
+            or evento.inaxes is not ax
+            or evento.xdata is None
+            or evento.ydata is None
+            or vista_base["x"] is None
+        ):
+            return
+        if evento.button == "up":
+            fator = 0.8
+        elif evento.button == "down":
+            fator = 1.25
+        else:
+            return
+        simulacao = ultima_simulacao["valor"]
+        if simulacao is None:
+            return
+
+        xmin, xmax = ax.get_xlim()
+        ymin, ymax = ax.get_ylim()
+        largura = xmax - xmin
+        altura = ymax - ymin
+        nova_largura = max(
+            5.0,
+            min(largura * fator, simulacao["mapa"]["largura"] * 1.1),
+        )
+        nova_altura = max(
+            5.0,
+            min(altura * fator, simulacao["mapa"]["altura"] * 1.1),
+        )
+        proporcao_x = nova_largura / largura
+        proporcao_y = nova_altura / altura
+        novos_x = (
+            evento.xdata - (evento.xdata - xmin) * proporcao_x,
+            evento.xdata + (xmax - evento.xdata) * proporcao_x,
+        )
+        novos_y = (
+            evento.ydata - (evento.ydata - ymin) * proporcao_y,
+            evento.ydata + (ymax - evento.ydata) * proporcao_y,
+        )
+        ax.set_xlim(
+            limitar_eixo(
+                novos_x,
+                vista_base["x"],
+                simulacao["mapa"]["largura"],
+            )
+        )
+        ax.set_ylim(
+            limitar_eixo(
+                novos_y,
+                vista_base["y"],
+                simulacao["mapa"]["altura"],
+            )
+        )
+        toolbar.push_current()
+        canvas.draw_idle()
+
+    def ao_pressionar_mapa(evento):
+        if toolbar.mode or evento.inaxes is not ax:
+            return
+        if evento.dblclick:
+            redefinir_vista()
+            return
+        if (
+            evento.button != 1
+            or evento.xdata is None
+            or evento.ydata is None
+            or vista_base["x"] is None
+        ):
+            return
+        estado_arrasto.update(
+            {
+                "ativo": True,
+                "movido": False,
+                "x": evento.xdata,
+                "y": evento.ydata,
+                "limites_x": ax.get_xlim(),
+                "limites_y": ax.get_ylim(),
+            }
+        )
+
+    def ao_mover_mapa(evento):
+        if not estado_arrasto["ativo"]:
+            return
+        if toolbar.mode:
+            estado_arrasto["ativo"] = False
+            return
+        if evento.inaxes is not ax or evento.xdata is None or evento.ydata is None:
+            return
+        deslocamento_x = estado_arrasto["x"] - evento.xdata
+        deslocamento_y = estado_arrasto["y"] - evento.ydata
+        simulacao = ultima_simulacao["valor"]
+        ax.set_xlim(
+            limitar_eixo(
+                (
+                    estado_arrasto["limites_x"][0] + deslocamento_x,
+                    estado_arrasto["limites_x"][1] + deslocamento_x,
+                ),
+                vista_base["x"],
+                simulacao["mapa"]["largura"],
+            )
+        )
+        ax.set_ylim(
+            limitar_eixo(
+                (
+                    estado_arrasto["limites_y"][0] + deslocamento_y,
+                    estado_arrasto["limites_y"][1] + deslocamento_y,
+                ),
+                vista_base["y"],
+                simulacao["mapa"]["altura"],
+            )
+        )
+        estado_arrasto["movido"] = True
+        canvas.draw_idle()
+
+    def ao_soltar_mapa(evento):
+        if evento.button == 1 and estado_arrasto["ativo"]:
+            estado_arrasto["ativo"] = False
+            if estado_arrasto["movido"]:
+                toolbar.push_current()
+
+    def redefinir_vista(_evento=None):
+        if vista_base["x"] is None:
+            return
+        ax.set_xlim(vista_base["x"])
+        ax.set_ylim(vista_base["y"])
+        toolbar.update()
+        toolbar.push_current()
+        canvas.draw_idle()
+        return "break"
 
     def executar_atalho(_evento=None):
         if botao_executar.cget("state") != "disabled":
@@ -852,16 +1204,24 @@ def main():
         plt.close("all")
         root.destroy()
 
+    canvas_widget = canvas.get_tk_widget()
+    canvas.mpl_connect("scroll_event", ao_roda)
+    canvas.mpl_connect("button_press_event", ao_pressionar_mapa)
+    canvas.mpl_connect("motion_notify_event", ao_mover_mapa)
+    canvas.mpl_connect("button_release_event", ao_soltar_mapa)
     for variavel in variaveis.values():
         variavel.trace_add("write", atualizar_validacao)
     botao_executar.configure(command=executar)
     botao_restaurar.configure(command=restaurar_padroes)
-    tabela.bind("<<TreeviewSelect>>", ao_selecionar)
+    tabela.bind("<Button-1>", ao_clicar_tabela)
     root.bind("<Return>", executar_atalho)
     root.bind("<Control-s>", lambda _evento: (exportar_png(), "break")[1])
     root.bind("<F1>", lambda _evento: (mostrar_ajuda(), "break")[1])
+    root.bind("<Escape>", limpar_destaque)
+    canvas_widget.bind("<Home>", redefinir_vista)
     root.protocol("WM_DELETE_WINDOW", fechar)
 
+    aplicar_cores_componentes()
     aplicar_estilo_tabela()
     atualizar_validacao()
     atualizar_estado(estado_atual["mensagem"], estado_atual["tipo"])
