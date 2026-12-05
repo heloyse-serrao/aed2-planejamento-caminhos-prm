@@ -58,9 +58,10 @@ def main():
     root.configure(fg_color=paleta_atual["valor"]["fundo"])
     root.title("Planejador de caminhos PRM")
     root.geometry("1440x920")
-    root.minsize(1120, 760)
+    root.minsize(1180, 836)
     root.grid_columnconfigure(0, weight=1)
     root.grid_rowconfigure(0, weight=1)
+    root.grid_rowconfigure(1, weight=0, minsize=56)
 
     escuro = tk.BooleanVar(value=True)
     estado_atual = {
@@ -263,9 +264,9 @@ def main():
     conteudo.grid(row=0, column=1, sticky="nsew", padx=(7, 12), pady=12)
     quadros_por_cor["superficie"].append(conteudo)
     conteudo.grid_columnconfigure(0, weight=1)
-    conteudo.grid_rowconfigure(1, weight=4)
+    conteudo.grid_rowconfigure(1, weight=8, minsize=320)
     conteudo.grid_rowconfigure(2, weight=1)
-    conteudo.grid_rowconfigure(3, weight=0)
+    conteudo.grid_rowconfigure(3, weight=0, minsize=90)
 
     faixa_visual = ctk.CTkFrame(conteudo, corner_radius=9)
     faixa_visual.grid(row=0, column=0, sticky="ew", padx=8, pady=(8, 5))
@@ -438,7 +439,9 @@ def main():
     figura = Figure(figsize=(10, 6), dpi=100)
     ax = figura.add_subplot(111)
     canvas = FigureCanvasTkAgg(figura, master=quadro_mapa)
-    canvas.get_tk_widget().grid(row=0, column=0, sticky="nsew")
+    widget_figura = canvas.get_tk_widget()
+    widget_figura.configure(width=1, height=1)
+    widget_figura.grid(row=0, column=0, sticky="nsew")
 
     quadro_toolbar = ctk.CTkFrame(
         quadro_mapa,
@@ -650,8 +653,9 @@ def main():
     slider_velocidade.set(5)
     slider_velocidade.grid(row=1, column=8, sticky="ew", padx=4, pady=6)
 
-    status_frame = ctk.CTkFrame(root, corner_radius=0, height=40)
+    status_frame = ctk.CTkFrame(root, corner_radius=0, height=56)
     status_frame.grid(row=1, column=0, sticky="ew")
+    status_frame.grid_propagate(False)
     quadros_por_cor["fundo"].append(status_frame)
     status_frame.grid_columnconfigure(1, weight=1)
     icone_estado = ctk.CTkLabel(
@@ -660,14 +664,14 @@ def main():
         width=28,
         font=("Segoe UI", 14, "bold"),
     )
-    icone_estado.grid(row=0, column=0, padx=(14, 4), pady=7)
+    icone_estado.grid(row=0, column=0, padx=(14, 4), pady=9)
     texto_estado = ctk.CTkLabel(
         status_frame,
         text="",
         anchor="w",
         font=("Segoe UI", 12),
     )
-    texto_estado.grid(row=0, column=1, sticky="ew", padx=(0, 14), pady=7)
+    texto_estado.grid(row=0, column=1, sticky="ew", padx=(0, 14), pady=9)
     rotulos_texto.append(texto_estado)
 
     def cor_algoritmo(algoritmo):
@@ -1012,7 +1016,7 @@ def main():
             }
             atualizar_artistas_animacao(desenhar=False)
         aplicar_estilo_figura()
-        figura.subplots_adjust(left=0.04, right=0.62, top=0.96, bottom=0.04)
+        figura.subplots_adjust(left=0.035, right=0.66, top=0.96, bottom=0.14)
         if reset_zoom:
             toolbar.update()
             toolbar.push_current()
@@ -1049,6 +1053,13 @@ def main():
             "destaque_selecao",
             background=paleta["destaque"],
             foreground=paleta["fundo"],
+        )
+
+    def ajustar_altura_tabela():
+        root.update_idletasks()
+        conteudo.grid_rowconfigure(
+            2,
+            minsize=quadro_tabela.winfo_reqheight() + 16,
         )
 
     def aplicar_cores_componentes():
@@ -1141,6 +1152,7 @@ def main():
         paleta_atual["valor"] = obter_paleta(modo)
         aplicar_cores_componentes()
         aplicar_estilo_tabela()
+        ajustar_altura_tabela()
         atualizar_validacao()
         atualizar_estado(
             estado_atual["mensagem"],
@@ -1326,10 +1338,11 @@ def main():
         if not algoritmos:
             animacao["controle"] = None
             animacao["algoritmo"] = None
+            algoritmo_animacao.set("")
+            seletor_animacao.set("")
             definir_controles_animacao(False)
             return
-        algoritmo = algoritmos[0]
-        seletor_animacao.set(algoritmo)
+        algoritmo = "BFS" if "BFS" in algoritmos else algoritmos[0]
         animacao["algoritmo"] = algoritmo
         resultado = simulacao["resultados"][algoritmo]
         animacao["controle"] = ControleAnimacao(
@@ -1337,6 +1350,8 @@ def main():
             resultado["caminho"] or [],
         )
         definir_controles_animacao(True)
+        seletor_animacao.set(algoritmo)
+        algoritmo_animacao.set(algoritmo)
 
     def trocar_algoritmo_animacao(algoritmo):
         simulacao = ultima_simulacao["valor"]
@@ -1746,6 +1761,7 @@ def main():
 
     aplicar_cores_componentes()
     aplicar_estilo_tabela()
+    ajustar_altura_tabela()
     atualizar_validacao()
     atualizar_estado(estado_atual["mensagem"], estado_atual["tipo"])
     desenhar_simulacao(reset_zoom=True)
