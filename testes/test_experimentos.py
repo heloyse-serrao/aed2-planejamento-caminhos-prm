@@ -8,6 +8,8 @@ from experimentos.experimentos import (
     executar_configuracao,
     executar_experimento_a,
     executar_experimento_b,
+    gerar_ambientes,
+    parametros_perfil,
 )
 
 
@@ -58,6 +60,7 @@ class TestExecutarConfiguracao(unittest.TestCase):
     def _executar(self, buscas):
         return executar_configuracao(
             "amostras",
+            "original",
             50,
             5,
             2,
@@ -86,8 +89,20 @@ class TestExecutarConfiguracao(unittest.TestCase):
             (self.mapa, 50, 5, config.SEED + 2),
         )
         self.assertEqual(
-            {registro["seed"] for registro in registros},
+            {registro["seed_prm"] for registro in registros},
             {config.SEED + 2},
+        )
+        self.assertEqual(
+            {registro["seed_mapa"] for registro in registros},
+            {self.mapa["seed"]},
+        )
+        self.assertEqual(
+            {registro["perfil"] for registro in registros},
+            {"original"},
+        )
+        self.assertEqual(
+            {registro["quantidade_obstaculos"] for registro in registros},
+            {0},
         )
         self.assertEqual(
             {registro["vertices"] for registro in registros},
@@ -172,6 +187,22 @@ class TestExecutarExperimentos(unittest.TestCase):
             "seed": 101,
             "obstaculos": [],
         }
+        self.ambientes = [
+            {
+                "perfil": "original",
+                "seed_mapa": self.mapa["seed"],
+                "mapa": self.mapa,
+            },
+            {
+                "perfil": "experimental",
+                "seed_mapa": 1101,
+                "mapa": {
+                    **self.mapa,
+                    "seed": 1101,
+                    "obstaculos": [{}, {}, {}],
+                },
+            },
+        ]
         self.grafo = Grafo()
         self.grafo.adicionar_vertice(0, (5, 5))
         self.grafo.adicionar_vertice(1, (95, 95))
@@ -204,14 +235,15 @@ class TestExecutarExperimentos(unittest.TestCase):
 
     def test_experimento_a_gera_todas_as_configuracoes(self):
         registros = executar_experimento_a(
-            self.mapa,
+            self.ambientes,
             self._construir_prm,
             self.buscas,
         )
 
         quantidade_configuracoes = len(config.AMOSTRAS_EXPERIMENTOS)
         quantidade_registros = (
-            quantidade_configuracoes
+            len(self.ambientes)
+            * quantidade_configuracoes
             * config.REPETICOES_EXPERIMENTOS
             * len(self.buscas)
         )
@@ -229,23 +261,28 @@ class TestExecutarExperimentos(unittest.TestCase):
             {"A"},
         )
         self.assertEqual(
+            {registro["perfil"] for registro in registros},
+            {"original", "experimental"},
+        )
+        self.assertEqual(
             len(self.chamadas_construcao),
-            quantidade_configuracoes * config.REPETICOES_EXPERIMENTOS,
+            len(self.ambientes)
+            * quantidade_configuracoes
+            * config.REPETICOES_EXPERIMENTOS,
         )
-        self.assertTrue(
-            all(chamada[0] is self.mapa for chamada in self.chamadas_construcao)
-        )
+        self._verificar_mapa_reutilizado_por_ambiente()
 
     def test_experimento_b_gera_todas_as_configuracoes(self):
         registros = executar_experimento_b(
-            self.mapa,
+            self.ambientes,
             self._construir_prm,
             self.buscas,
         )
 
         quantidade_configuracoes = len(config.K_EXPERIMENTOS)
         quantidade_registros = (
-            quantidade_configuracoes
+            len(self.ambientes)
+            * quantidade_configuracoes
             * config.REPETICOES_EXPERIMENTOS
             * len(self.buscas)
         )
@@ -263,12 +300,96 @@ class TestExecutarExperimentos(unittest.TestCase):
             {"B"},
         )
         self.assertEqual(
+            {registro["perfil"] for registro in registros},
+            {"original", "experimental"},
+        )
+        self.assertEqual(
             len(self.chamadas_construcao),
-            quantidade_configuracoes * config.REPETICOES_EXPERIMENTOS,
+            len(self.ambientes)
+            * quantidade_configuracoes
+            * config.REPETICOES_EXPERIMENTOS,
         )
-        self.assertTrue(
-            all(chamada[0] is self.mapa for chamada in self.chamadas_construcao)
+        self._verificar_mapa_reutilizado_por_ambiente()
+
+    def test_experimento_aceita_um_ambiente(self):
+        registros = executar_experimento_a(
+            self.ambientes[:1],
+            self._construir_prm,
+            self.buscas,
         )
+
+        self.assertEqual(
+            len(registros),
+            len(config.AMOSTRAS_EXPERIMENTOS)
+            * config.REPETICOES_EXPERIMENTOS
+            * len(self.buscas),
+        )
+        self.assertEqual(
+            {registro["perfil"] for registro in registros},
+            {"original"},
+        )
+
+    def _verificar_mapa_reutilizado_por_ambiente(self):
+        mapas_por_seed = {
+            ambiente["seed_mapa"]: ambiente["mapa"]
+            for ambiente in self.ambientes
+        }
+        for mapa, _, _, _ in self.chamadas_construcao:
+            self.assertIs(mapa, mapas_por_seed[mapa["seed"]])
+
+
+class TestAmbientesExperimentos(unittest.TestCase):
+
+    def test_parametros_perfis(self):
+        self.assertEqual(
+            parametros_perfil("original"),
+            {
+                "quantidade": config.QUANTIDADE_OBSTACULOS,
+                "largura_min": config.LARGURA_MIN_OBSTACULO,
+                "largura_max": config.LARGURA_MAX_OBSTACULO,
+                "altura_min": config.ALTURA_MIN_OBSTACULO,
+                "altura_max": config.ALTURA_MAX_OBSTACULO,
+            },
+        )
+        self.assertEqual(
+            parametros_perfil("experimental"),
+            {
+                "quantidade": config.QUANTIDADE_OBSTACULOS_EXPERIMENTAL,
+                "largura_min": config.LARGURA_MIN_OBSTACULO_EXPERIMENTAL,
+                "largura_max": config.LARGURA_MAX_OBSTACULO_EXPERIMENTAL,
+                "altura_min": config.ALTURA_MIN_OBSTACULO_EXPERIMENTAL,
+                "altura_max": config.ALTURA_MAX_OBSTACULO_EXPERIMENTAL,
+            },
+        )
+
+    def test_parametros_perfil_invalido(self):
+        with self.assertRaises(ValueError):
+            parametros_perfil("inexistente")
+
+    def test_gerar_ambientes_padrao_cria_seis_perfil_seed(self):
+        ambientes = gerar_ambientes()
+
+        self.assertEqual(len(ambientes), 6)
+        self.assertEqual(
+            [(ambiente["perfil"], ambiente["seed_mapa"]) for ambiente in ambientes],
+            [
+                (perfil, seed)
+                for perfil in ("original", "experimental")
+                for seed in config.SEEDS_MAPAS_EXPERIMENTOS
+            ],
+        )
+        for ambiente in ambientes:
+            self.assertEqual(ambiente["mapa"]["seed"], ambiente["seed_mapa"])
+
+    def test_gerar_ambientes_aceita_um_ambiente(self):
+        ambientes = gerar_ambientes(
+            perfis=("original",),
+            seeds=(config.SEED,),
+        )
+
+        self.assertEqual(len(ambientes), 1)
+        self.assertEqual(ambientes[0]["perfil"], "original")
+        self.assertEqual(ambientes[0]["seed_mapa"], config.SEED)
 
 
 if __name__ == "__main__":
