@@ -9,6 +9,7 @@ import traceback
 from interface.buscas_demo import busca_bfs, busca_dfs, busca_dijkstra
 from interface.controlador import executar_simulacao, linhas_resumo
 from interface.entradas import ler_parametros, validar_campos
+from interface.animacao import ControleAnimacao, intervalo_ms
 from interface.temas import clarear, escurecer, obter_paleta
 
 
@@ -33,12 +34,15 @@ def main():
     from tkinter import filedialog, ttk
 
     import matplotlib.pyplot as plt
+    import numpy as np
     from matplotlib.backends.backend_tkagg import (
         FigureCanvasTkAgg,
         NavigationToolbar2Tk,
     )
     from matplotlib.collections import LineCollection
     from matplotlib.figure import Figure
+    from matplotlib.lines import Line2D
+    from matplotlib.patches import Patch
     from visualizacao.visualizacao import (
         CORES_ALGORITMOS,
         desenhar_ambiente,
@@ -67,7 +71,11 @@ def main():
         "tipo": "info",
     }
     estado_sem_destaque = dict(estado_atual)
-    estado_execucao = {"ocupado": False, "fechando": False}
+    estado_execucao = {
+        "ocupado": False,
+        "fechando": False,
+        "after_resultado": None,
+    }
     fila_resultados = queue.Queue()
     ultima_simulacao = {"valor": None}
     algoritmo_selecionado = {"valor": None}
@@ -78,6 +86,14 @@ def main():
         "y": None,
         "limites_x": None,
         "limites_y": None,
+    }
+    animacao = {
+        "controle": None,
+        "algoritmo": None,
+        "after_id": None,
+        "tocando": False,
+        "artistas": {},
+        "linhas": {},
     }
     quadros_por_cor = {"fundo": [], "superficie": []}
     rotulos_texto = []
@@ -247,8 +263,9 @@ def main():
     conteudo.grid(row=0, column=1, sticky="nsew", padx=(7, 12), pady=12)
     quadros_por_cor["superficie"].append(conteudo)
     conteudo.grid_columnconfigure(0, weight=1)
-    conteudo.grid_rowconfigure(1, weight=3)
-    conteudo.grid_rowconfigure(2, weight=2)
+    conteudo.grid_rowconfigure(1, weight=4)
+    conteudo.grid_rowconfigure(2, weight=1)
+    conteudo.grid_rowconfigure(3, weight=0)
 
     faixa_visual = ctk.CTkFrame(conteudo, corner_radius=9)
     faixa_visual.grid(row=0, column=0, sticky="ew", padx=8, pady=(8, 5))
@@ -336,6 +353,8 @@ def main():
             "em área vazia, ou use Esc, para limpar.\n"
             "• No mapa: roda aproxima/afasta, arraste para mover e duplo "
             "clique reinicia a vista.\n"
+            "• Espaço inicia/pausa fora dos campos de texto; ←/→ avançam "
+            "ou voltam um passo.\n"
             "• Enter executa; Ctrl+S exporta PNG; F1 abre esta ajuda."
         )
         ctk.CTkLabel(
@@ -488,6 +507,149 @@ def main():
         )
     tabela.grid(row=1, column=0, sticky="nsew", padx=8, pady=(0, 8))
 
+    quadro_animacao = ctk.CTkFrame(
+        conteudo,
+        corner_radius=9,
+        height=82,
+    )
+    quadro_animacao.grid(
+        row=3,
+        column=0,
+        sticky="ew",
+        padx=8,
+        pady=(0, 8),
+    )
+    quadro_animacao.grid_propagate(False)
+    quadros_por_cor["fundo"].append(quadro_animacao)
+    for coluna in range(10):
+        quadro_animacao.grid_columnconfigure(coluna, weight=0)
+    quadro_animacao.grid_columnconfigure(8, weight=1)
+
+    rotulo_animacao = ctk.CTkLabel(
+        quadro_animacao,
+        text="Animação",
+        anchor="w",
+        font=("Segoe UI", 13, "bold"),
+    )
+    rotulo_animacao.grid(
+        row=0,
+        column=0,
+        columnspan=10,
+        sticky="ew",
+        padx=10,
+        pady=(5, 0),
+    )
+    rotulos_texto.append(rotulo_animacao)
+    rotulo_animar = ctk.CTkLabel(
+        quadro_animacao,
+        text="Animar:",
+        font=("Segoe UI", 11),
+    )
+    rotulo_animar.grid(row=1, column=0, padx=(10, 4), pady=6)
+    rotulos_texto.append(rotulo_animar)
+    algoritmo_animacao = tk.StringVar(value="")
+    seletor_animacao = ctk.CTkComboBox(
+        quadro_animacao,
+        values=(),
+        variable=algoritmo_animacao,
+        state="disabled",
+        width=112,
+        height=30,
+        command=lambda valor: trocar_algoritmo_animacao(valor),
+    )
+    seletor_animacao.grid(row=1, column=1, padx=4, pady=6)
+
+    botoes_animacao = []
+    botao_animacao_reiniciar = ctk.CTkButton(
+        quadro_animacao,
+        text="Reiniciar",
+        width=74,
+        height=30,
+        state="disabled",
+        command=lambda: reiniciar_animacao(),
+    )
+    botao_animacao_reiniciar.grid(row=1, column=2, padx=2, pady=6)
+    botoes_animacao.append(botao_animacao_reiniciar)
+    botao_animacao_voltar = ctk.CTkButton(
+        quadro_animacao,
+        text="Passo −1",
+        width=72,
+        height=30,
+        state="disabled",
+        command=lambda: passo_animacao(-1),
+    )
+    botao_animacao_voltar.grid(row=1, column=3, padx=2, pady=6)
+    botoes_animacao.append(botao_animacao_voltar)
+    botao_animacao_play = ctk.CTkButton(
+        quadro_animacao,
+        text="Play",
+        width=72,
+        height=30,
+        state="disabled",
+        command=lambda: alternar_play(),
+    )
+    botao_animacao_play.grid(row=1, column=4, padx=2, pady=6)
+    botoes_animacao.append(botao_animacao_play)
+    botoes_primarios.append(botao_animacao_play)
+    botao_animacao_avancar = ctk.CTkButton(
+        quadro_animacao,
+        text="Passo +1",
+        width=72,
+        height=30,
+        state="disabled",
+        command=lambda: passo_animacao(1),
+    )
+    botao_animacao_avancar.grid(row=1, column=5, padx=2, pady=6)
+    botoes_animacao.append(botao_animacao_avancar)
+    botoes_neutros.append(botao_animacao_avancar)
+    botao_animacao_fim = ctk.CTkButton(
+        quadro_animacao,
+        text="Ir ao fim",
+        width=72,
+        height=30,
+        state="disabled",
+        command=lambda: fim_animacao(),
+    )
+    botao_animacao_fim.grid(row=1, column=6, padx=2, pady=6)
+    botoes_animacao.append(botao_animacao_fim)
+    botoes_neutros.extend(
+        (
+            botao_animacao_reiniciar,
+            botao_animacao_voltar,
+            botao_animacao_fim,
+        )
+    )
+    rotulo_velocidade = ctk.CTkLabel(
+        quadro_animacao,
+        text="Velocidade",
+        font=("Segoe UI", 11),
+    )
+    rotulo_velocidade.grid(row=1, column=7, padx=(8, 2), pady=6)
+    rotulos_texto.append(rotulo_velocidade)
+    rotulo_valor_velocidade = ctk.CTkLabel(
+        quadro_animacao,
+        text="5",
+        width=22,
+        font=("Segoe UI", 11),
+    )
+    rotulo_valor_velocidade.grid(row=1, column=9, padx=(2, 10), pady=6)
+    rotulos_texto.append(rotulo_valor_velocidade)
+
+    def atualizar_rotulo_velocidade(valor):
+        rotulo_valor_velocidade.configure(text=str(round(float(valor))))
+
+    slider_velocidade = ctk.CTkSlider(
+        quadro_animacao,
+        from_=1,
+        to=10,
+        number_of_steps=9,
+        state="disabled",
+        width=120,
+        command=lambda valor: atualizar_rotulo_velocidade(valor),
+    )
+    slider_velocidade.set(5)
+    slider_velocidade.grid(row=1, column=8, sticky="ew", padx=4, pady=6)
+
     status_frame = ctk.CTkFrame(root, corner_radius=0, height=40)
     status_frame.grid(row=1, column=0, sticky="ew")
     quadros_por_cor["fundo"].append(status_frame)
@@ -567,12 +729,69 @@ def main():
             for texto in legenda.get_texts():
                 texto.set_color(paleta["texto"])
 
+    def propriedades_linha(algoritmo):
+        selecionado_tabela = algoritmo_selecionado["valor"]
+        controle = animacao["controle"]
+        animacao_ativa = controle is not None and controle.indice > 0
+        selecionado_animacao = animacao["algoritmo"]
+        atenuada = (
+            selecionado_tabela is not None
+            and selecionado_tabela != algoritmo
+        ) or (
+            animacao_ativa
+            and selecionado_animacao != algoritmo
+        )
+        em_destaque = selecionado_tabela == algoritmo or (
+            controle is not None
+            and selecionado_animacao == algoritmo
+            and controle.mostrar_caminho()
+        )
+        largura = 4.5 if em_destaque else 1.4 if atenuada else 2.8
+        return largura, 0.18 if atenuada else 1.0
+
+    def atualizar_artistas_animacao(desenhar=True):
+        controle = animacao["controle"]
+        simulacao = ultima_simulacao["valor"]
+        artistas = animacao["artistas"]
+        if controle is None or simulacao is None or not artistas:
+            return
+
+        vertices = simulacao["grafo"].vertices
+        visitados = [
+            vertices[vertice]
+            for vertice in controle.vertices_visitados()
+        ]
+        artistas["visitados"].set_offsets(
+            np.asarray(visitados, dtype=float).reshape((-1, 2))
+        )
+        ultimo = controle.ultimo_visitado()
+        coordenadas_ultimo = (
+            [vertices[ultimo]]
+            if ultimo is not None
+            else np.empty((0, 2))
+        )
+        artistas["ultimo"].set_offsets(
+            np.asarray(coordenadas_ultimo, dtype=float).reshape((-1, 2))
+        )
+        for algoritmo, linha in animacao["linhas"].items():
+            linha.set_visible(
+                algoritmo != animacao["algoritmo"]
+                or controle.mostrar_caminho()
+            )
+            largura, alpha = propriedades_linha(algoritmo)
+            linha.set_linewidth(largura)
+            linha.set_alpha(alpha)
+        if desenhar:
+            canvas.draw_idle()
+
     def desenhar_simulacao(reset_zoom=False):
         simulacao = ultima_simulacao["valor"]
         limites_x = ax.get_xlim()
         limites_y = ax.get_ylim()
         tinha_simulacao = simulacao is not None
         ax.clear()
+        animacao["artistas"] = {}
+        animacao["linhas"] = {}
         paleta = paleta_atual["valor"]
         figura.set_facecolor(paleta["fundo_figura"])
         ax.set_facecolor(paleta["fundo_eixos"])
@@ -638,7 +857,6 @@ def main():
                 zorder=2,
             )
 
-        selecionado = algoritmo_selecionado["valor"]
         for algoritmo, resultado in simulacao["resultados"].items():
             if not variaveis_exibicao[algoritmo].get():
                 continue
@@ -650,40 +868,106 @@ def main():
             ]
             if len(pontos) < 2:
                 continue
-            em_destaque = selecionado == algoritmo
-            atenuado = selecionado is not None and not em_destaque
-            ax.plot(
+            linha, = ax.plot(
                 [ponto[0] for ponto in pontos],
                 [ponto[1] for ponto in pontos],
                 color=cor_algoritmo(algoritmo),
-                linewidth=4.5 if em_destaque else 1.4 if atenuado else 2.8,
-                alpha=0.18 if atenuado else 1.0,
+                linewidth=2.8,
+                alpha=1.0,
                 solid_capstyle="round",
-                label=algoritmo,
+                label="_nolegend_",
                 zorder=4,
             )
+            animacao["linhas"][algoritmo] = linha
 
         legenda = ax.get_legend()
         if legenda is not None:
             legenda.remove()
-        handles, rotulos = ax.get_legend_handles_labels()
-        handles_visiveis = []
-        rotulos_visiveis = []
-        vistos = set()
-        for handle, rotulo in zip(handles, rotulos):
-            if not rotulo or rotulo.startswith("_") or rotulo in vistos:
+        handles_legenda = [
+            Line2D(
+                [],
+                [],
+                marker="o",
+                linestyle="None",
+                color=paleta["destaque"],
+                label="S",
+            ),
+            Line2D(
+                [],
+                [],
+                marker="o",
+                linestyle="None",
+                color=paleta["erro"],
+                label="G",
+            ),
+            Patch(
+                facecolor=paleta["superficie"],
+                edgecolor=paleta["borda"],
+                label="Obstáculos",
+            ),
+        ]
+        if variaveis_exibicao["arestas"].get():
+            handles_legenda.append(
+                Line2D(
+                    [],
+                    [],
+                    color=paleta["aresta_prm"],
+                    linewidth=1,
+                    label="Arestas PRM",
+                )
+            )
+        if variaveis_exibicao["vertices"].get():
+            handles_legenda.append(
+                Line2D(
+                    [],
+                    [],
+                    marker="o",
+                    linestyle="None",
+                    markersize=4,
+                    color=paleta["vertice_prm"],
+                    label="Vértices PRM",
+                )
+            )
+        for algoritmo, resultado in simulacao["resultados"].items():
+            if not variaveis_exibicao[algoritmo].get():
                 continue
-            vistos.add(rotulo)
-            handles_visiveis.append(handle)
-            rotulos_visiveis.append(rotulo)
-        if handles_visiveis:
+            if resultado["encontrou_caminho"]:
+                rotulo = (
+                    f'{algoritmo}: {resultado["arestas_no_caminho"]} '
+                    f'arestas, distância '
+                    f'{resultado["distancia_total"]:.3f}'
+                )
+            else:
+                rotulo = f"{algoritmo}: sem caminho"
+            handles_legenda.append(
+                Line2D(
+                    [],
+                    [],
+                    color=cor_algoritmo(algoritmo),
+                    linewidth=2,
+                    label=rotulo,
+                )
+            )
+        handles_legenda.append(
+            Line2D(
+                [],
+                [],
+                linestyle="None",
+                label=(
+                    f'PRM: {simulacao["vertices"]} vértices, '
+                    f'{simulacao["arestas"]} arestas'
+                ),
+            )
+        )
+        if handles_legenda:
             legenda = ax.legend(
-                handles_visiveis,
-                rotulos_visiveis,
-                loc="upper center",
-                bbox_to_anchor=(0.5, -0.08),
-                ncol=min(5, len(rotulos_visiveis)),
+                handles_legenda,
+                [handle.get_label() for handle in handles_legenda],
+                loc="center left",
+                bbox_to_anchor=(1.02, 0.5),
                 fontsize=9,
+                handlelength=1.4,
+                labelspacing=0.8,
             )
             legenda.get_frame().set_facecolor(paleta["superficie"])
             legenda.get_frame().set_edgecolor(paleta["borda"])
@@ -702,8 +986,33 @@ def main():
         else:
             vista_base["x"] = limites_base_x
             vista_base["y"] = limites_base_y
+        controle = animacao["controle"]
+        algoritmo_animacao = animacao["algoritmo"]
+        if controle is not None and algoritmo_animacao is not None:
+            cor = cor_algoritmo(algoritmo_animacao)
+            animacao["artistas"] = {
+                "visitados": ax.scatter(
+                    [],
+                    [],
+                    color=cor,
+                    s=18,
+                    zorder=6,
+                    label="_nolegend_",
+                ),
+                "ultimo": ax.scatter(
+                    [],
+                    [],
+                    color=cor,
+                    edgecolors=paleta["texto_figura"],
+                    linewidths=1.8,
+                    s=68,
+                    zorder=7,
+                    label="_nolegend_",
+                ),
+            }
+            atualizar_artistas_animacao(desenhar=False)
         aplicar_estilo_figura()
-        figura.tight_layout(rect=(0, 0.08, 1, 1))
+        figura.subplots_adjust(left=0.04, right=0.62, top=0.96, bottom=0.04)
         if reset_zoom:
             toolbar.update()
             toolbar.push_current()
@@ -785,6 +1094,22 @@ def main():
                     }
                 )
             controle.configure(**opcoes)
+        seletor_animacao.configure(
+            fg_color=paleta["superficie"],
+            text_color=paleta["texto"],
+            border_color=paleta["borda"],
+            button_color=paleta["borda"],
+            button_hover_color=paleta["destaque"],
+            dropdown_fg_color=paleta["superficie"],
+            dropdown_text_color=paleta["texto"],
+            dropdown_hover_color=paleta["fundo"],
+        )
+        slider_velocidade.configure(
+            fg_color=paleta["borda"],
+            progress_color=paleta["destaque"],
+            button_color=paleta["destaque"],
+            button_hover_color=paleta["destaque"],
+        )
         for algoritmo, caixa in caixas_algoritmos.items():
             cor = cor_algoritmo(algoritmo)
             caixa.configure(
@@ -884,13 +1209,169 @@ def main():
                 tags=(linha["algoritmo"],),
             )
 
+    def definir_controles_animacao(habilitado):
+        estado = "normal" if habilitado else "disabled"
+        seletor_animacao.configure(state=estado)
+        slider_velocidade.configure(state=estado)
+        for botao in botoes_animacao:
+            botao.configure(state=estado)
+
+    def cancelar_play():
+        animacao["tocando"] = False
+        after_id = animacao["after_id"]
+        animacao["after_id"] = None
+        if after_id is not None:
+            root.after_cancel(after_id)
+        botao_animacao_play.configure(text="Play")
+
+    def atualizar_status_animacao():
+        controle = animacao["controle"]
+        algoritmo = animacao["algoritmo"]
+        simulacao = ultima_simulacao["valor"]
+        if controle is None or algoritmo is None or simulacao is None:
+            return
+        if controle.terminou():
+            resultado = simulacao["resultados"][algoritmo]
+            if controle.mostrar_caminho() and resultado["encontrou_caminho"]:
+                definir_estado_sem_destaque(
+                    f'{algoritmo}: busca concluída, '
+                    f'{resultado["arestas_no_caminho"]} arestas, '
+                    f'distância {resultado["distancia_total"]:.3f}',
+                    "success",
+                )
+            else:
+                definir_estado_sem_destaque(
+                    f"{algoritmo}: busca concluída sem caminho",
+                    "info",
+                )
+            return
+        ultimo = controle.ultimo_visitado()
+        mensagem = (
+            f"{algoritmo}: visitou {controle.indice} de "
+            f"{controle.total} vértices"
+        )
+        if ultimo is not None:
+            mensagem += f" (último: #{ultimo})"
+        definir_estado_sem_destaque(mensagem, "info")
+
+    def reiniciar_animacao():
+        cancelar_play()
+        controle = animacao["controle"]
+        if controle is None:
+            return
+        controle.reiniciar()
+        atualizar_artistas_animacao()
+        atualizar_status_animacao()
+
+    def passo_animacao(direcao):
+        cancelar_play()
+        controle = animacao["controle"]
+        if controle is None:
+            return
+        if direcao < 0:
+            controle.voltar()
+        else:
+            controle.avancar()
+        atualizar_artistas_animacao()
+        atualizar_status_animacao()
+
+    def fim_animacao():
+        cancelar_play()
+        controle = animacao["controle"]
+        if controle is None:
+            return
+        controle.ir_para_fim()
+        atualizar_artistas_animacao()
+        atualizar_status_animacao()
+
+    def avancar_play():
+        animacao["after_id"] = None
+        controle = animacao["controle"]
+        if not animacao["tocando"] or controle is None:
+            return
+        controle.avancar()
+        atualizar_artistas_animacao()
+        atualizar_status_animacao()
+        if controle.terminou():
+            animacao["tocando"] = False
+            botao_animacao_play.configure(text="Play")
+            return
+        animacao["after_id"] = root.after(
+            intervalo_ms(slider_velocidade.get()),
+            avancar_play,
+        )
+
+    def alternar_play():
+        controle = animacao["controle"]
+        if controle is None:
+            return
+        if animacao["tocando"]:
+            cancelar_play()
+            return
+        if controle.terminou() and controle.total:
+            controle.reiniciar()
+            atualizar_artistas_animacao()
+            atualizar_status_animacao()
+        animacao["tocando"] = True
+        botao_animacao_play.configure(text="Pause")
+        animacao["after_id"] = root.after(
+            intervalo_ms(slider_velocidade.get()),
+            avancar_play,
+        )
+
+    def configurar_animacao(simulacao):
+        cancelar_play()
+        algoritmos = list(simulacao["resultados"])
+        seletor_animacao.configure(values=algoritmos)
+        if not algoritmos:
+            animacao["controle"] = None
+            animacao["algoritmo"] = None
+            definir_controles_animacao(False)
+            return
+        algoritmo = algoritmos[0]
+        seletor_animacao.set(algoritmo)
+        animacao["algoritmo"] = algoritmo
+        resultado = simulacao["resultados"][algoritmo]
+        animacao["controle"] = ControleAnimacao(
+            resultado["ordem_visita"],
+            resultado["caminho"] or [],
+        )
+        definir_controles_animacao(True)
+
+    def trocar_algoritmo_animacao(algoritmo):
+        simulacao = ultima_simulacao["valor"]
+        if simulacao is None or algoritmo not in simulacao["resultados"]:
+            return
+        if algoritmo == animacao["algoritmo"]:
+            return
+        cancelar_play()
+        animacao["algoritmo"] = algoritmo
+        resultado = simulacao["resultados"][algoritmo]
+        animacao["controle"] = ControleAnimacao(
+            resultado["ordem_visita"],
+            resultado["caminho"] or [],
+        )
+        desenhar_simulacao()
+        atualizar_status_animacao()
+
+    def preparar_nova_simulacao():
+        cancelar_play()
+        if animacao["controle"] is not None:
+            animacao["controle"].reiniciar()
+            atualizar_artistas_animacao()
+        definir_controles_animacao(False)
+
     def receber_resultados():
+        estado_execucao["after_resultado"] = None
         if estado_execucao["fechando"]:
             return
         try:
             tipo, dados = fila_resultados.get_nowait()
         except queue.Empty:
-            root.after(80, receber_resultados)
+            estado_execucao["after_resultado"] = root.after(
+                80,
+                receber_resultados,
+            )
             return
 
         estado_execucao["ocupado"] = False
@@ -899,6 +1380,9 @@ def main():
         if tipo == "erro":
             erro, pilha = dados
             print(pilha)
+            definir_controles_animacao(
+                ultima_simulacao["valor"] is not None
+            )
             definir_estado_sem_destaque(
                 f"Erro durante a simulação: {erro}",
                 "error",
@@ -908,6 +1392,7 @@ def main():
             ultima_simulacao["valor"] = simulacao
             preencher_tabela(linhas)
             algoritmo_selecionado["valor"] = None
+            configurar_animacao(simulacao)
             desenhar_simulacao(reset_zoom=True)
             encontrou = any(
                 resultado["encontrou_caminho"]
@@ -926,7 +1411,10 @@ def main():
                     f'{simulacao["arestas"]} arestas.',
                     "success",
                 )
-        root.after(80, receber_resultados)
+        estado_execucao["after_resultado"] = root.after(
+            80,
+            receber_resultados,
+        )
 
     def executar():
         if estado_execucao["ocupado"]:
@@ -939,6 +1427,7 @@ def main():
             return
         parametros = ler_parametros(*valores)
         buscas = obter_buscas()
+        preparar_nova_simulacao()
         estado_execucao["ocupado"] = True
         botao_executar.configure(state="disabled")
         root.configure(cursor="watch")
@@ -965,20 +1454,27 @@ def main():
         ).start()
 
     def restaurar_padroes():
+        cancelar_play()
         for campo, valor in valores_padrao.items():
             variaveis[campo].set(valor)
         for variavel in variaveis_exibicao.values():
             variavel.set(True)
         algoritmo_selecionado["valor"] = None
+        if animacao["controle"] is not None:
+            animacao["controle"].reiniciar()
         selecao = tabela.selection()
         if selecao:
             tabela.selection_remove(*selecao)
         if ultima_simulacao["valor"] is not None:
             desenhar_simulacao(reset_zoom=True)
+            atualizar_artistas_animacao()
+            definir_controles_animacao(True)
             definir_estado_sem_destaque(
                 "Padrões restaurados; último resultado mantido.",
                 "info",
             )
+        else:
+            definir_controles_animacao(False)
         atualizar_validacao()
 
     def redesenhar_atual():
@@ -1194,6 +1690,25 @@ def main():
         canvas.draw_idle()
         return "break"
 
+    def foco_em_campo_texto():
+        widget = root.focus_get()
+        if widget is None:
+            return False
+        if isinstance(widget, (tk.Entry, ttk.Entry)):
+            return True
+        return widget.winfo_class() in ("Entry", "TEntry")
+
+    def atalho_play(_evento=None):
+        if foco_em_campo_texto():
+            return
+        alternar_play()
+        return "break"
+
+    def atalho_passo(direcao):
+        if animacao["controle"] is not None:
+            passo_animacao(direcao)
+        return "break"
+
     def executar_atalho(_evento=None):
         if botao_executar.cget("state") != "disabled":
             executar()
@@ -1201,6 +1716,11 @@ def main():
 
     def fechar():
         estado_execucao["fechando"] = True
+        cancelar_play()
+        after_resultado = estado_execucao["after_resultado"]
+        estado_execucao["after_resultado"] = None
+        if after_resultado is not None:
+            root.after_cancel(after_resultado)
         plt.close("all")
         root.destroy()
 
@@ -1218,6 +1738,9 @@ def main():
     root.bind("<Control-s>", lambda _evento: (exportar_png(), "break")[1])
     root.bind("<F1>", lambda _evento: (mostrar_ajuda(), "break")[1])
     root.bind("<Escape>", limpar_destaque)
+    root.bind("<space>", atalho_play)
+    root.bind("<Left>", lambda _evento: atalho_passo(-1))
+    root.bind("<Right>", lambda _evento: atalho_passo(1))
     canvas_widget.bind("<Home>", redefinir_vista)
     root.protocol("WM_DELETE_WINDOW", fechar)
 
@@ -1226,7 +1749,10 @@ def main():
     atualizar_validacao()
     atualizar_estado(estado_atual["mensagem"], estado_atual["tipo"])
     desenhar_simulacao(reset_zoom=True)
-    root.after(80, receber_resultados)
+    estado_execucao["after_resultado"] = root.after(
+        80,
+        receber_resultados,
+    )
     root.mainloop()
 
 
