@@ -11,7 +11,11 @@ from backend.buscas.dfs import dfs
 from backend.buscas.dijkstra import dijkstra
 from interface.controlador import executar_simulacao, linhas_resumo
 from interface.entradas import ler_parametros, validar_campos
-from interface.animacao import ControleAnimacao, intervalo_ms
+from interface.animacao import (
+    ControleAnimacao,
+    decidir_indice_quadro,
+    intervalo_ms,
+)
 from interface.temas import clarear, escurecer, obter_paleta
 
 
@@ -737,7 +741,10 @@ def main():
     def propriedades_linha(algoritmo):
         selecionado_tabela = algoritmo_selecionado["valor"]
         controle = animacao["controle"]
-        animacao_ativa = controle is not None and controle.indice > 0
+        animacao_ativa = (
+            controle is not None
+            and 0 < controle.indice < controle.total
+        )
         selecionado_animacao = animacao["algoritmo"]
         atenuada = (
             selecionado_tabela is not None
@@ -746,10 +753,14 @@ def main():
             animacao_ativa
             and selecionado_animacao != algoritmo
         )
-        em_destaque = selecionado_tabela == algoritmo or (
-            controle is not None
-            and selecionado_animacao == algoritmo
-            and controle.mostrar_caminho()
+        em_destaque = (
+            selecionado_tabela == algoritmo
+            if selecionado_tabela is not None
+            else (
+                controle is not None
+                and selecionado_animacao == algoritmo
+                and controle.mostrar_caminho()
+            )
         )
         largura = 4.5 if em_destaque else 1.4 if atenuada else 2.8
         return largura, 0.18 if atenuada else 1.0
@@ -1237,6 +1248,16 @@ def main():
             root.after_cancel(after_id)
         botao_animacao_play.configure(text="Play")
 
+    def aplicar_decisao_quadro(acao):
+        controle = animacao["controle"]
+        if controle is None:
+            return
+        controle.indice = decidir_indice_quadro(
+            acao,
+            controle.indice,
+            controle.total,
+        )
+
     def atualizar_status_animacao():
         controle = animacao["controle"]
         algoritmo = animacao["algoritmo"]
@@ -1272,7 +1293,7 @@ def main():
         controle = animacao["controle"]
         if controle is None:
             return
-        controle.reiniciar()
+        aplicar_decisao_quadro("reiniciar")
         atualizar_artistas_animacao()
         atualizar_status_animacao()
 
@@ -1293,7 +1314,7 @@ def main():
         controle = animacao["controle"]
         if controle is None:
             return
-        controle.ir_para_fim()
+        aplicar_decisao_quadro("concluir")
         atualizar_artistas_animacao()
         atualizar_status_animacao()
 
@@ -1303,11 +1324,13 @@ def main():
         if not animacao["tocando"] or controle is None:
             return
         controle.avancar()
+        if controle.terminou():
+            aplicar_decisao_quadro("concluir")
+            animacao["tocando"] = False
+            botao_animacao_play.configure(text="Play")
         atualizar_artistas_animacao()
         atualizar_status_animacao()
         if controle.terminou():
-            animacao["tocando"] = False
-            botao_animacao_play.configure(text="Play")
             return
         animacao["after_id"] = root.after(
             intervalo_ms(slider_velocidade.get()),
@@ -1322,7 +1345,7 @@ def main():
             cancelar_play()
             return
         if controle.terminou() and controle.total:
-            controle.reiniciar()
+            aplicar_decisao_quadro("reiniciar")
             atualizar_artistas_animacao()
             atualizar_status_animacao()
         animacao["tocando"] = True
@@ -1350,6 +1373,7 @@ def main():
             resultado["ordem_visita"],
             resultado["caminho"] or [],
         )
+        aplicar_decisao_quadro("selecionar")
         definir_controles_animacao(True)
         seletor_animacao.set(algoritmo)
         algoritmo_animacao.set(algoritmo)
@@ -1367,6 +1391,7 @@ def main():
             resultado["ordem_visita"],
             resultado["caminho"] or [],
         )
+        aplicar_decisao_quadro("trocar_algoritmo")
         desenhar_simulacao()
         atualizar_status_animacao()
 
