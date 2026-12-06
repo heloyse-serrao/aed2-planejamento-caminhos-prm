@@ -51,7 +51,7 @@ class TestExecutarConfiguracao(unittest.TestCase):
         }
 
     def _busca_falsa(self, encontrou_caminho=True):
-        def busca(grafo):
+        def busca(grafo, inicio=0, objetivo=1):
             self.grafos_recebidos.append(grafo)
             return self._resultado(encontrou_caminho)
 
@@ -218,7 +218,7 @@ class TestExecutarExperimentos(unittest.TestCase):
         return self.grafo
 
     def _criar_busca(self):
-        def busca(grafo):
+        def busca(grafo, inicio=0, objetivo=1):
             return {
                 "algoritmo": "teste",
                 "encontrou_caminho": True,

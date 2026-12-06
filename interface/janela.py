@@ -6,7 +6,9 @@ import threading
 import time
 import traceback
 
-from interface.buscas_demo import busca_bfs, busca_dfs, busca_dijkstra
+from backend.buscas.bfs import bfs
+from backend.buscas.dfs import dfs
+from backend.buscas.dijkstra import dijkstra
 from interface.controlador import executar_simulacao, linhas_resumo
 from interface.entradas import ler_parametros, validar_campos
 from interface.animacao import ControleAnimacao, intervalo_ms
@@ -14,12 +16,11 @@ from interface.temas import clarear, escurecer, obter_paleta
 
 
 def obter_buscas():
-    """Retorna as buscas temporárias para a demonstração da interface."""
-    # Substituir pelas buscas reais do Guilherme quando estiverem disponíveis.
+    """Retorna as buscas reais usadas pela interface."""
     return {
-        "BFS": busca_bfs,
-        "DFS": busca_dfs,
-        "Dijkstra": busca_dijkstra,
+        "BFS": bfs,
+        "DFS": dfs,
+        "Dijkstra": dijkstra,
     }
 
 

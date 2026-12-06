@@ -37,7 +37,7 @@ def executar_simulacao(perfil, seed_mapa, n, k, seed_prm, buscas):
     tempo_construcao = perf_counter() - inicio
 
     resultados = {
-        nome: funcao(grafo, origem=0, destino=1)
+        nome: funcao(grafo, 0, 1)
         for nome, funcao in buscas.items()
     }
 
