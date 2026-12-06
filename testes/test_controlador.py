@@ -39,11 +39,12 @@ class TestControlador(unittest.TestCase):
 
     def _buscas_falsas(self, chamadas):
         def busca(algoritmo, encontrou=True):
-            def executar(grafo, origem=0, destino=1):
-                chamadas.append((algoritmo, grafo, origem, destino))
+            def executar(grafo, inicio=0, objetivo=1):
                 return resultado_falso(algoritmo, encontrou)
 
-            return executar
+            executar_mock = mock.Mock(wraps=executar)
+            chamadas.append((algoritmo, executar_mock))
+            return executar_mock
 
         return {
             "BFS": busca("BFS", False),
@@ -51,7 +52,7 @@ class TestControlador(unittest.TestCase):
         }
 
     def test_parametros_invalidos_levantam_value_error(self):
-        buscas = {"BFS": lambda grafo, origem=0, destino=1: {}}
+        buscas = {"BFS": lambda grafo, inicio=0, objetivo=1: {}}
         casos = (
             ("perfil desconhecido", ("outro", 101, 10, 2, 101, buscas)),
             ("n zero", ("original", 101, 0, 2, 101, buscas)),
@@ -94,10 +95,14 @@ class TestControlador(unittest.TestCase):
         construir.assert_called_once_with(self.mapa, 20, 4, 102)
         self.assertIs(simulacao["grafo"], self.grafo)
         self.assertEqual(len(chamadas), 2)
-        self.assertTrue(all(chamada[1] is self.grafo for chamada in chamadas))
-        self.assertTrue(
-            all(chamada[2:] == (0, 1) for chamada in chamadas)
-        )
+        for algoritmo, executar_mock in chamadas:
+            with self.subTest(algoritmo=algoritmo):
+                self.assertEqual(executar_mock.call_count, 1)
+                self.assertEqual(
+                    executar_mock.call_args.args,
+                    (self.grafo, 0, 1),
+                )
+                self.assertEqual(executar_mock.call_args.kwargs, {})
         self.assertEqual(simulacao["vertices"], 2)
         self.assertEqual(simulacao["arestas"], 1)
 
@@ -153,7 +158,7 @@ class TestControlador(unittest.TestCase):
 
     def test_mesma_seed_reproduz_mapa_e_grafo(self):
         buscas = {
-            "BFS": lambda grafo, origem=0, destino=1: resultado_falso("BFS")
+            "BFS": lambda grafo, inicio=0, objetivo=1: resultado_falso("BFS")
         }
         primeira = executar_simulacao(
             "original",

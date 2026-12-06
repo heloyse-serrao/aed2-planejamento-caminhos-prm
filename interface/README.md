@@ -4,7 +4,7 @@
 
 Simulador gráfico opcional, feito com customtkinter e matplotlib embutido, para executar o PRM e comparar BFS, DFS e Dijkstra no mesmo grafo. É uma parte extra: o restante do projeto pode ser usado sem abrir essa interface.
 
-> **AVISO — BUSCAS DE DEMONSTRAÇÃO:** a interface usa atualmente as funções de `interface/buscas_demo.py`, não as implementações do grupo. Os resultados podem diferir das buscas reais. Elas serão substituídas pelas da Parte 3 quando entrarem na `develop`.
+**A interface usa as buscas reais do projeto** — BFS, DFS e Dijkstra — no mesmo grafo PRM.
 
 ## Requisitos e execução
 
@@ -27,31 +27,22 @@ python -m interface.janela
 - Use o interruptor **Modo escuro** para alternar o tema; **Exportar PNG...** salva a figura no caminho escolhido.
 - Atalhos: Enter executa; Ctrl+S exporta PNG; F1 abre a ajuda; Esc limpa o destaque; Espaço inicia/pausa a animação (fora dos campos de texto); ←/→ avançam ou voltam um passo.
 
-## Usar as buscas reais
+## Buscas utilizadas
 
-Atualmente, `janela.py` seleciona as demonstrações assim:
+`obter_buscas()` em `janela.py` seleciona as implementações do backend:
 
 ```python
-from interface.buscas_demo import busca_bfs, busca_dfs, busca_dijkstra
+from backend.buscas.bfs import bfs
+from backend.buscas.dfs import dfs
+from backend.buscas.dijkstra import dijkstra
 
 def obter_buscas():
     return {
-        "BFS": busca_bfs,
-        "DFS": busca_dfs,
-        "Dijkstra": busca_dijkstra,
+        "BFS": bfs,
+        "DFS": dfs,
+        "Dijkstra": dijkstra,
     }
 ```
-
-Quando as implementações reais estiverem disponíveis, troque a importação e o retorno, por exemplo:
-
-```python
-from backend.buscas import bfs, dfs, dijkstra
-
-def obter_buscas():
-    return {"BFS": bfs, "DFS": dfs, "Dijkstra": dijkstra}
-```
-
-As funções devem ser compatíveis com o contrato consumido pelo controlador e pela animação. Depois da troca, `buscas_demo.py` e `test_buscas_demo.py` podem ser removidos.
 
 ## Estrutura
 
@@ -59,7 +50,7 @@ As funções devem ser compatíveis com o contrato consumido pelo controlador e 
 - `entradas.py` — valida e converte os parâmetros, sem dependência de GUI.
 - `animacao.py` — controla a ordem de visita e os passos da animação, sem dependência de GUI.
 - `temas.py` — paletas e operações de cor, sem dependência de GUI.
-- `buscas_demo.py` — buscas temporárias para demonstração.
+- As buscas reais são importadas de `backend/buscas/`.
 - `janela.py` — janela, mapa, tabela e controles; é o único módulo da interface que importa Tkinter/customtkinter e não é importado pelos testes automatizados.
 - Os módulos puros `controlador`, `entradas`, `animacao` e `temas` têm testes automatizados.
 
