@@ -11,7 +11,26 @@ from backend.buscas.dfs import dfs
 from backend.buscas.dijkstra import dijkstra
 from interface.controlador import executar_simulacao, linhas_resumo
 from interface.entradas import ler_parametros, validar_campos
-from interface.animacao import ControleAnimacao, intervalo_ms
+from interface.animacao import (
+    ControleAnimacao,
+    decidir_indice_quadro,
+    intervalo_ms,
+)
+from interface.layout import (
+    ALTURA_BARRA_ANIMACAO,
+    ALTURA_BARRA_STATUS,
+    ALTURA_INICIAL_GRAFICO,
+    ALTURA_JANELA_INICIAL,
+    ALTURA_INICIAL_TABELA,
+    ALTURA_JANELA_MINIMA,
+    ALTURA_MINIMA_GRAFICO,
+    ALTURA_MINIMA_TABELA,
+    LARGURA_JANELA_INICIAL,
+    LARGURA_JANELA_MINIMA,
+    LARGURA_LATERAL,
+    PROPORCAO_INICIAL_DIVISOR,
+    TEMPO_DEBOUNCE_MS,
+)
 from interface.temas import clarear, escurecer, obter_paleta
 
 
@@ -58,11 +77,29 @@ def main():
     root = ctk.CTk()
     root.configure(fg_color=paleta_atual["valor"]["fundo"])
     root.title("Planejador de caminhos PRM")
-    root.geometry("1440x920")
-    root.minsize(1180, 836)
+    largura_tela = root.winfo_screenwidth()
+    altura_tela = root.winfo_screenheight()
+    largura_inicial = min(
+        LARGURA_JANELA_INICIAL,
+        max(LARGURA_JANELA_MINIMA, largura_tela - 80),
+    )
+    altura_inicial = min(
+        ALTURA_JANELA_INICIAL,
+        max(ALTURA_JANELA_MINIMA, altura_tela - 100),
+    )
+    pos_x = max(0, (largura_tela - largura_inicial) // 2)
+    pos_y = max(0, (altura_tela - altura_inicial) // 2)
+    root.geometry(
+        f"{largura_inicial}x{altura_inicial}+{pos_x}+{pos_y}"
+    )
+    root.minsize(LARGURA_JANELA_MINIMA, ALTURA_JANELA_MINIMA)
     root.grid_columnconfigure(0, weight=1)
     root.grid_rowconfigure(0, weight=1)
-    root.grid_rowconfigure(1, weight=0, minsize=56)
+    root.grid_rowconfigure(
+        1,
+        weight=0,
+        minsize=ALTURA_BARRA_STATUS,
+    )
 
     escuro = tk.BooleanVar(value=True)
     estado_atual = {
@@ -77,6 +114,14 @@ def main():
         "ocupado": False,
         "fechando": False,
         "after_resultado": None,
+    }
+    estado_layout = {
+        "redesenho_id": None,
+        "divisor_id": None,
+        "divisor_inicializado": False,
+        "modo_foco": False,
+        "geometria_anterior": None,
+        "divisor_anterior": None,
     }
     fila_resultados = queue.Queue()
     ultima_simulacao = {"valor": None}
@@ -112,7 +157,11 @@ def main():
     layout.grid_columnconfigure(1, weight=1)
     layout.grid_rowconfigure(0, weight=1)
 
-    sidebar = ctk.CTkFrame(layout, width=292, corner_radius=10)
+    sidebar = ctk.CTkFrame(
+        layout,
+        width=LARGURA_LATERAL,
+        corner_radius=10,
+    )
     sidebar.grid(row=0, column=0, sticky="nsew", padx=(12, 7), pady=12)
     quadros_por_cor["superficie"].append(sidebar)
     sidebar.grid_propagate(False)
@@ -265,9 +314,33 @@ def main():
     conteudo.grid(row=0, column=1, sticky="nsew", padx=(7, 12), pady=12)
     quadros_por_cor["superficie"].append(conteudo)
     conteudo.grid_columnconfigure(0, weight=1)
-    conteudo.grid_rowconfigure(1, weight=8, minsize=320)
-    conteudo.grid_rowconfigure(2, weight=1)
-    conteudo.grid_rowconfigure(3, weight=0, minsize=90)
+    conteudo.grid_rowconfigure(
+        1,
+        weight=1,
+        minsize=ALTURA_MINIMA_GRAFICO + ALTURA_MINIMA_TABELA + 8,
+    )
+    conteudo.grid_rowconfigure(
+        2,
+        weight=0,
+        minsize=ALTURA_BARRA_ANIMACAO,
+    )
+
+    paned_grafico_tabela = tk.PanedWindow(
+        conteudo,
+        orient=tk.VERTICAL,
+        sashwidth=8,
+        sashrelief=tk.RAISED,
+        sashpad=0,
+        opaqueresize=True,
+        background=paleta_atual["valor"]["borda"],
+    )
+    paned_grafico_tabela.grid(
+        row=1,
+        column=0,
+        sticky="nsew",
+        padx=8,
+        pady=5,
+    )
 
     faixa_visual = ctk.CTkFrame(conteudo, corner_radius=9)
     faixa_visual.grid(row=0, column=0, sticky="ew", padx=8, pady=(8, 5))
@@ -432,8 +505,7 @@ def main():
     )
     interruptor_modo.grid(row=0, column=9, padx=(6, 10), pady=6)
 
-    quadro_mapa = ctk.CTkFrame(conteudo, corner_radius=9)
-    quadro_mapa.grid(row=1, column=0, sticky="nsew", padx=8, pady=5)
+    quadro_mapa = ctk.CTkFrame(paned_grafico_tabela, corner_radius=9)
     quadros_por_cor["superficie"].append(quadro_mapa)
     quadro_mapa.grid_columnconfigure(0, weight=1)
     quadro_mapa.grid_rowconfigure(0, weight=1)
@@ -459,8 +531,7 @@ def main():
     toolbar.update()
     toolbar.pack(side="top", fill="x")
 
-    quadro_tabela = ctk.CTkFrame(conteudo, corner_radius=9)
-    quadro_tabela.grid(row=2, column=0, sticky="nsew", padx=8, pady=(5, 8))
+    quadro_tabela = ctk.CTkFrame(paned_grafico_tabela, corner_radius=9)
     quadros_por_cor["superficie"].append(quadro_tabela)
     quadro_tabela.grid_columnconfigure(0, weight=1)
     quadro_tabela.grid_rowconfigure(1, weight=1)
@@ -511,13 +582,26 @@ def main():
         )
     tabela.grid(row=1, column=0, sticky="nsew", padx=8, pady=(0, 8))
 
+    paned_grafico_tabela.add(
+        quadro_mapa,
+        minsize=ALTURA_MINIMA_GRAFICO,
+        height=ALTURA_INICIAL_GRAFICO,
+        stretch="first",
+    )
+    paned_grafico_tabela.add(
+        quadro_tabela,
+        minsize=ALTURA_MINIMA_TABELA,
+        height=ALTURA_INICIAL_TABELA,
+        stretch="never",
+    )
+
     quadro_animacao = ctk.CTkFrame(
         conteudo,
         corner_radius=9,
-        height=82,
+        height=ALTURA_BARRA_ANIMACAO,
     )
     quadro_animacao.grid(
-        row=3,
+        row=2,
         column=0,
         sticky="ew",
         padx=8,
@@ -654,7 +738,11 @@ def main():
     slider_velocidade.set(5)
     slider_velocidade.grid(row=1, column=8, sticky="ew", padx=4, pady=6)
 
-    status_frame = ctk.CTkFrame(root, corner_radius=0, height=56)
+    status_frame = ctk.CTkFrame(
+        root,
+        corner_radius=0,
+        height=ALTURA_BARRA_STATUS,
+    )
     status_frame.grid(row=1, column=0, sticky="ew")
     status_frame.grid_propagate(False)
     quadros_por_cor["fundo"].append(status_frame)
@@ -737,7 +825,10 @@ def main():
     def propriedades_linha(algoritmo):
         selecionado_tabela = algoritmo_selecionado["valor"]
         controle = animacao["controle"]
-        animacao_ativa = controle is not None and controle.indice > 0
+        animacao_ativa = (
+            controle is not None
+            and 0 < controle.indice < controle.total
+        )
         selecionado_animacao = animacao["algoritmo"]
         atenuada = (
             selecionado_tabela is not None
@@ -746,10 +837,14 @@ def main():
             animacao_ativa
             and selecionado_animacao != algoritmo
         )
-        em_destaque = selecionado_tabela == algoritmo or (
-            controle is not None
-            and selecionado_animacao == algoritmo
-            and controle.mostrar_caminho()
+        em_destaque = (
+            selecionado_tabela == algoritmo
+            if selecionado_tabela is not None
+            else (
+                controle is not None
+                and selecionado_animacao == algoritmo
+                and controle.mostrar_caminho()
+            )
         )
         largura = 4.5 if em_destaque else 1.4 if atenuada else 2.8
         return largura, 0.18 if atenuada else 1.0
@@ -1056,16 +1151,10 @@ def main():
             foreground=paleta["fundo"],
         )
 
-    def ajustar_altura_tabela():
-        root.update_idletasks()
-        conteudo.grid_rowconfigure(
-            2,
-            minsize=quadro_tabela.winfo_reqheight() + 16,
-        )
-
     def aplicar_cores_componentes():
         paleta = paleta_atual["valor"]
         root.configure(fg_color=paleta["fundo"])
+        paned_grafico_tabela.configure(background=paleta["borda"])
         for quadro in quadros_por_cor["fundo"]:
             quadro.configure(fg_color=paleta["fundo"])
         for quadro in quadros_por_cor["superficie"]:
@@ -1153,13 +1242,119 @@ def main():
         paleta_atual["valor"] = obter_paleta(modo)
         aplicar_cores_componentes()
         aplicar_estilo_tabela()
-        ajustar_altura_tabela()
         atualizar_validacao()
         atualizar_estado(
             estado_atual["mensagem"],
             estado_atual["tipo"],
         )
         desenhar_simulacao()
+
+    def redesenhar_figura_redimensionada():
+        estado_layout["redesenho_id"] = None
+        if not estado_execucao["fechando"]:
+            canvas.draw_idle()
+
+    def agendar_redesenho_figura(_evento=None):
+        if estado_execucao["fechando"]:
+            return
+        after_id = estado_layout["redesenho_id"]
+        if after_id is not None:
+            root.after_cancel(after_id)
+        estado_layout["redesenho_id"] = root.after(
+            TEMPO_DEBOUNCE_MS,
+            redesenhar_figura_redimensionada,
+        )
+
+    def posicionar_divisor_inicial():
+        estado_layout["divisor_id"] = None
+        if (
+            estado_execucao["fechando"]
+            or estado_layout["divisor_inicializado"]
+            or len(paned_grafico_tabela.panes()) < 2
+        ):
+            return
+        altura = paned_grafico_tabela.winfo_height()
+        largura_sash = int(paned_grafico_tabela.cget("sashwidth"))
+        posicao_maxima = (
+            altura - ALTURA_MINIMA_TABELA - largura_sash
+        )
+        if altura <= 1 or posicao_maxima < ALTURA_MINIMA_GRAFICO:
+            estado_layout["divisor_id"] = root.after(
+                TEMPO_DEBOUNCE_MS,
+                posicionar_divisor_inicial,
+            )
+            return
+        posicao = int(altura * PROPORCAO_INICIAL_DIVISOR)
+        posicao = max(
+            ALTURA_MINIMA_GRAFICO,
+            min(posicao, posicao_maxima),
+        )
+        paned_grafico_tabela.sashpos(0, posicao)
+        estado_layout["divisor_inicializado"] = True
+
+    def posicionar_divisor(posicao):
+        estado_layout["divisor_id"] = None
+        if (
+            estado_execucao["fechando"]
+            or len(paned_grafico_tabela.panes()) < 2
+        ):
+            return
+        altura = paned_grafico_tabela.winfo_height()
+        largura_sash = int(paned_grafico_tabela.cget("sashwidth"))
+        posicao_maxima = altura - ALTURA_MINIMA_TABELA - largura_sash
+        if posicao_maxima < ALTURA_MINIMA_GRAFICO:
+            return
+        paned_grafico_tabela.sashpos(
+            0,
+            max(
+                ALTURA_MINIMA_GRAFICO,
+                min(posicao, posicao_maxima),
+            ),
+        )
+
+    def agendar_posicionamento_divisor(posicao):
+        after_id = estado_layout["divisor_id"]
+        if after_id is not None:
+            root.after_cancel(after_id)
+        estado_layout["divisor_id"] = root.after_idle(
+            lambda: posicionar_divisor(posicao)
+        )
+
+    def alternar_modo_foco(_evento=None):
+        if not estado_layout["modo_foco"]:
+            estado_layout["geometria_anterior"] = root.winfo_geometry()
+            estado_layout["divisor_anterior"] = (
+                paned_grafico_tabela.sashpos(0)
+                if len(paned_grafico_tabela.panes()) > 1
+                else ALTURA_INICIAL_GRAFICO
+            )
+            sidebar.grid_remove()
+            faixa_visual.grid_remove()
+            status_frame.grid_remove()
+            root.grid_rowconfigure(1, minsize=0)
+            paned_grafico_tabela.forget(quadro_tabela)
+            estado_layout["modo_foco"] = True
+        else:
+            sidebar.grid()
+            faixa_visual.grid()
+            status_frame.grid()
+            root.grid_rowconfigure(
+                1,
+                minsize=ALTURA_BARRA_STATUS,
+            )
+            paned_grafico_tabela.add(
+                quadro_tabela,
+                minsize=ALTURA_MINIMA_TABELA,
+                height=ALTURA_INICIAL_TABELA,
+                stretch="never",
+            )
+            geometria = estado_layout["geometria_anterior"]
+            posicao = estado_layout["divisor_anterior"]
+            if geometria:
+                root.geometry(geometria)
+            estado_layout["modo_foco"] = False
+            agendar_posicionamento_divisor(posicao)
+        return "break"
 
     def atualizar_validacao(*_):
         erros = validar_campos(
@@ -1237,6 +1432,16 @@ def main():
             root.after_cancel(after_id)
         botao_animacao_play.configure(text="Play")
 
+    def aplicar_decisao_quadro(acao):
+        controle = animacao["controle"]
+        if controle is None:
+            return
+        controle.indice = decidir_indice_quadro(
+            acao,
+            controle.indice,
+            controle.total,
+        )
+
     def atualizar_status_animacao():
         controle = animacao["controle"]
         algoritmo = animacao["algoritmo"]
@@ -1272,7 +1477,7 @@ def main():
         controle = animacao["controle"]
         if controle is None:
             return
-        controle.reiniciar()
+        aplicar_decisao_quadro("reiniciar")
         atualizar_artistas_animacao()
         atualizar_status_animacao()
 
@@ -1293,7 +1498,7 @@ def main():
         controle = animacao["controle"]
         if controle is None:
             return
-        controle.ir_para_fim()
+        aplicar_decisao_quadro("concluir")
         atualizar_artistas_animacao()
         atualizar_status_animacao()
 
@@ -1303,11 +1508,13 @@ def main():
         if not animacao["tocando"] or controle is None:
             return
         controle.avancar()
+        if controle.terminou():
+            aplicar_decisao_quadro("concluir")
+            animacao["tocando"] = False
+            botao_animacao_play.configure(text="Play")
         atualizar_artistas_animacao()
         atualizar_status_animacao()
         if controle.terminou():
-            animacao["tocando"] = False
-            botao_animacao_play.configure(text="Play")
             return
         animacao["after_id"] = root.after(
             intervalo_ms(slider_velocidade.get()),
@@ -1322,7 +1529,7 @@ def main():
             cancelar_play()
             return
         if controle.terminou() and controle.total:
-            controle.reiniciar()
+            aplicar_decisao_quadro("reiniciar")
             atualizar_artistas_animacao()
             atualizar_status_animacao()
         animacao["tocando"] = True
@@ -1350,6 +1557,7 @@ def main():
             resultado["ordem_visita"],
             resultado["caminho"] or [],
         )
+        aplicar_decisao_quadro("selecionar")
         definir_controles_animacao(True)
         seletor_animacao.set(algoritmo)
         algoritmo_animacao.set(algoritmo)
@@ -1367,6 +1575,7 @@ def main():
             resultado["ordem_visita"],
             resultado["caminho"] or [],
         )
+        aplicar_decisao_quadro("trocar_algoritmo")
         desenhar_simulacao()
         atualizar_status_animacao()
 
@@ -1737,6 +1946,11 @@ def main():
         estado_execucao["after_resultado"] = None
         if after_resultado is not None:
             root.after_cancel(after_resultado)
+        for chave in ("redesenho_id", "divisor_id"):
+            after_id = estado_layout[chave]
+            estado_layout[chave] = None
+            if after_id is not None:
+                root.after_cancel(after_id)
         plt.close("all")
         root.destroy()
 
@@ -1758,14 +1972,22 @@ def main():
     root.bind("<Left>", lambda _evento: atalho_passo(-1))
     root.bind("<Right>", lambda _evento: atalho_passo(1))
     canvas_widget.bind("<Home>", redefinir_vista)
+    canvas_widget.bind(
+        "<Configure>",
+        agendar_redesenho_figura,
+        add="+",
+    )
+    root.bind("<F11>", alternar_modo_foco)
     root.protocol("WM_DELETE_WINDOW", fechar)
 
     aplicar_cores_componentes()
     aplicar_estilo_tabela()
-    ajustar_altura_tabela()
     atualizar_validacao()
     atualizar_estado(estado_atual["mensagem"], estado_atual["tipo"])
     desenhar_simulacao(reset_zoom=True)
+    estado_layout["divisor_id"] = root.after_idle(
+        posicionar_divisor_inicial
+    )
     estado_execucao["after_resultado"] = root.after(
         80,
         receber_resultados,

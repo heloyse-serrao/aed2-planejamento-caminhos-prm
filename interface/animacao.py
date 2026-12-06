@@ -41,6 +41,29 @@ class ControleAnimacao:
         return self.terminou() and bool(self._caminho)
 
 
+def decidir_indice_quadro(acao, indice, total):
+    """Decide o quadro a exibir para uma ação da animação."""
+    if (
+        isinstance(indice, bool)
+        or not isinstance(indice, int)
+        or isinstance(total, bool)
+        or not isinstance(total, int)
+        or total < 0
+        or not 0 <= indice <= total
+    ):
+        raise ValueError("O índice e o total devem formar um intervalo válido.")
+
+    if acao in ("selecionar", "concluir", "trocar_algoritmo"):
+        return total
+    if acao == "reiniciar":
+        return 0
+    if acao == "avancar":
+        return min(indice + 1, total)
+    if acao == "voltar":
+        return max(indice - 1, 0)
+    raise ValueError(f"Ação de animação desconhecida: {acao}")
+
+
 def intervalo_ms(velocidade):
     """Converte a velocidade de 1–10 em intervalo entre passos."""
     if (

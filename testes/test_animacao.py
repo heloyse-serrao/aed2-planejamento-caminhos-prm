@@ -2,7 +2,11 @@
 
 import unittest
 
-from interface.animacao import ControleAnimacao, intervalo_ms
+from interface.animacao import (
+    ControleAnimacao,
+    decidir_indice_quadro,
+    intervalo_ms,
+)
 
 
 class TestControleAnimacao(unittest.TestCase):
@@ -62,6 +66,57 @@ class TestControleAnimacao(unittest.TestCase):
         sem_caminho = ControleAnimacao([1], [])
         sem_caminho.ir_para_fim()
         self.assertFalse(sem_caminho.mostrar_caminho())
+
+
+class TestDecisaoQuadroAnimacao(unittest.TestCase):
+
+    def test_selecionar_em_repouso_mantem_quadro_final(self):
+        controle = ControleAnimacao([0, 3, 1], [0, 3, 1])
+        controle.indice = decidir_indice_quadro(
+            "selecionar",
+            controle.indice,
+            controle.total,
+        )
+        self.assertEqual(controle.indice, controle.total)
+        self.assertTrue(controle.mostrar_caminho())
+
+    def test_reiniciar_volta_ao_quadro_zero(self):
+        indice = decidir_indice_quadro("reiniciar", 4, 4)
+        self.assertEqual(indice, 0)
+
+    def test_concluir_animacao_mostra_quadro_final(self):
+        controle = ControleAnimacao([0, 2, 1], [0, 2, 1])
+        controle.indice = 2
+        controle.indice = decidir_indice_quadro(
+            "concluir",
+            controle.indice,
+            controle.total,
+        )
+        self.assertEqual(controle.indice, controle.total)
+        self.assertTrue(controle.mostrar_caminho())
+
+    def test_trocar_algoritmo_durante_play_mostra_quadro_final(self):
+        controle = ControleAnimacao([0, 4, 1], [0, 4, 1])
+        controle.indice = 1
+        controle.indice = decidir_indice_quadro(
+            "trocar_algoritmo",
+            controle.indice,
+            controle.total,
+        )
+        self.assertEqual(controle.indice, controle.total)
+        self.assertTrue(controle.mostrar_caminho())
+
+    def test_quadro_final_e_valido_para_todos_os_algoritmos(self):
+        for algoritmo in ("BFS", "DFS", "Dijkstra"):
+            with self.subTest(algoritmo=algoritmo):
+                controle = ControleAnimacao([0, 5, 1], [0, 5, 1])
+                controle.indice = decidir_indice_quadro(
+                    "selecionar",
+                    controle.indice,
+                    controle.total,
+                )
+                self.assertEqual(controle.indice, controle.total)
+                self.assertTrue(controle.mostrar_caminho())
 
 
 class TestIntervaloMs(unittest.TestCase):
