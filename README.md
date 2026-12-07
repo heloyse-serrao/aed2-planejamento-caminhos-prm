@@ -1,10 +1,11 @@
 
 # Planejamento de Caminhos para Robôs Móveis utilizando PRM
 
-Trabalho Prático II da disciplina de Algoritmos e Estruturas de Dados II (AED II).
+**Universidade Federal do Amazonas (UFAM)**
 
-**Universidade Federal do Amazonas (UFAM)**  
 **Instituto de Ciências Exatas e Tecnologia (ICET)**
+
+Trabalho Prático II da disciplina de Algoritmos e Estruturas de Dados II (AED II).
 
 ## 1. Sobre o projeto
 
@@ -167,11 +168,11 @@ Consequentemente, o caminho com menor quantidade de arestas não necessariamente
 | `experimentos/` | Execução dos experimentos, tabelas e gráficos |
 | `resultados/` | Resultados experimentais e imagens |
 | `testes/` | Testes automatizados |
-| `docs/` | Documentação técnica |
 | `.github/workflows/` | Automação dos testes |
 | `config.py` | Configurações gerais |
 | `main.py` | Ponto de entrada do sistema |
 | `abrir_interface.py` | Inicialização da interface gráfica |
+| `abrir_interface.bat` | Inicialização da interface no Windows |
 | `requirements.txt` | Dependências do projeto |
 
 ## 8. Instalação
@@ -474,13 +475,7 @@ A suíte de testes contempla:
 
 O projeto também possui um fluxo de integração contínua utilizando GitHub Actions para automatizar a execução dos testes.
 
-## 16. Documentação técnica
-
-As estruturas de dados, interfaces, responsabilidades e convenções utilizadas durante o desenvolvimento encontram-se disponíveis em:
-
-- [Contratos entre os módulos](docs/contratos.md)
-
-## 17. Contexto acadêmico
+## 16. Contexto acadêmico
 
 Projeto desenvolvido como Trabalho Prático II da disciplina de Algoritmos e Estruturas de Dados II, da Universidade Federal do Amazonas (UFAM), com o objetivo de aplicar conceitos de grafos, estruturas de dados e algoritmos de busca ao problema de planejamento de caminhos para robôs móveis.
 
